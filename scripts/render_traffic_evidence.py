@@ -62,6 +62,7 @@ def grab(token: str, label: str, lat: float, lon: float, z: int) -> dict:
                 "url": f"{BASE}/{z}/{x}/{y}.vector.pbf?access_token={token}",
                 "z": z, "x": x, "y": y, "utc": stamp,
                 "http_status": r.status_code, "bytes": len(r.content),
+                "md5": __import__("hashlib").md5(r.content).hexdigest()[:10],
                 "features": feats,
             },
             ensure_ascii=False, indent=2,
