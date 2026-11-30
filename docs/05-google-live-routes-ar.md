@@ -50,7 +50,7 @@ safety، prohibited territories).
 > navigation with a third-party map, as long as that real-time navigation
 > usage complies with Google's safety requirements.»
 
-هذا **يلغي بالضبط البندين اللذين منعانا** (3.2.3d و3.2.3e). لم يبقَManع عام
+هذا **يلغي بالضبط البندين اللذين منعانا** (3.2.3d و3.2.3e). لم يبقَ مانع عام
 من «منتج مشابه» ولا من «خريطة غير Google».
 
 ### الشروط الأربعة
@@ -68,7 +68,7 @@ safety، prohibited territories).
    - Routes: لا `description or steps` مع أي خريطة.
    **الرقم الزمني (`duration`) ليس في القائمة.** أي نستطيع أخذ رقم الزمن
    وعرضه في واجهة قرار بلا خريطة google، لكن **لا نعرض المسار ولا الخطوات**
-   فوق خريطتنا. هذا يطابق تصميم زحمة: نحن نعرض «كم دقيقة» لا خطوط不走.
+   فوق خريطتنا. هذا يطابق تصميم زحمة: نحن نعرض «كم دقيقة» لا خطوط مسار.
 
 3. **No Creating Content From Google Maps Content (§3.3.2c) ما زال سارياً.**
    هذا أخطر بند لم نحسمه: قرار «اخرج الآن / خذ الطريق A» هو **محتوى مشتق**
