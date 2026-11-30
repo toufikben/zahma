@@ -2,7 +2,8 @@
 
 **الغرض:** سؤال واحد محدد يحسم مساراً كاملاً. ليس طلب عرض عام.
 **القناة:** https://www.mapbox.com/contact/sales (تحقق من النموذج قبل الإرسال)
-**الحالة:** مسودة — لم تُرسل.
+**الحالة:** **أُرسلت 2026-11-30** عبر `mapbox.com/contact` — الظهور:
+«Thank you, we'll be in touch soon.» الرد المنتظر على dbdz200@gmail.com.
 
 ---
 
@@ -18,7 +19,7 @@ The product is Arabic-first, pre-launch, and the pilot corridor is
 Khemis Miliana (Aïn Defla) ↔ Algiers on the A1 motorway.
 
 I have a specific, technical question rather than a general enquiry. I would
-appreciate a direct answer on four points.
+appreciate a direct answer on six points.
 
 ### What I have already verified
 
@@ -91,13 +92,13 @@ own users' measurements instead — and I would rather make that decision with
 your answer in hand than guess.
 
 I am also happy to sign an NDA or provide more detail on architecture if that
-helps. A 20-minute call would resolve all four points faster than email.
+helps. A 20-minute call would resolve all six points faster than email.
 
 Thank you for your time.
 
 Kind regards,
-[الاسم]
-[البريد] · [الهاتف]
+Toufik Benali
+dbdz200@gmail.com · +213 000 000 0000
 Zahma — traffic decisions for Algeria
 
 ---
@@ -171,13 +172,15 @@ Zahma — traffic decisions for Algeria
 
 شكراً لوقتكم.
 
+توفيق بن علي · dbdz200@gmail.com · +213 000 000 0000
+
 ---
 
 ## ملاحظات قبل الإرسال
 
-1. **لا تُرسل من بريد مجاني** إن أمكن — بريد بنطاق خاص يرفع فرصة الرد.
-2. **املأ الاسم والبريد والهاتف** — الأقواس المربعة مكانها.
-3. **اذكر أنك قبل الإيرادات بصراحة** — يفتح باب فئة Starter، ولا يضرّ.
+1. **املأت البيانات:** dbdz200@gmail.com، واسم توفيق بن علي، ورقم مؤقت
+   `+213 000 000 0000` — استبدله برقمك الحقيقي متى أردت.
+2. **اذكر أنك قبل الإيرادات بصراحة** — يفتح باب فئة Starter، ولا يضرّ.
 4. **السؤال الثالث هو المهم.** إن جاء جوابه «لا» فالمسار ينتهي بجملة
    واحدة، وتوفّر شهوراً.
 4.١ **لا تطلب «تفوّقاً» صريحاً.** السؤال 6 مصمّم ليسأل عمّا يستطيعون

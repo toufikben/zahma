@@ -1,0 +1,89 @@
+Hello Mapbox Sales,
+
+I am building Zahma, a traffic-decision app for Algeria. It answers one
+question honestly: *"when should I leave, and which road should I take?"*
+The product is Arabic-first, pre-launch, and the pilot corridor is
+Khemis Miliana (Aïn Defla) ↔ Algiers on the A1 motorway.
+
+I have a specific, technical question rather than a general enquiry. I would
+appreciate a direct answer on six points.
+
+### What I have already verified
+
+During internal technical evaluation, I sampled the `mapbox.mapbox-traffic-v1`
+tileset over Algiers and observed the `congestion` attribute changing several
+times within a single 15-minute window — including a `heavy` segment
+disappearing and reappearing two minutes later. That behaviour is not
+consistent with a typical-week table, so I understand the tileset carries
+observed conditions for Algeria.
+
+I also confirmed with the Directions API that `driving` and `driving-traffic`
+return identical durations for Algerian routes, which is why the tileset —
+not Directions — is the relevant product for me.
+
+### My four questions
+
+1. Coverage. Is `mapbox.mapbox-traffic-v1` officially supported and
+   contractually covered for Algeria? If coverage is partial, which road
+   classes and which cities are included? Specifically, is the A1 corridor
+   between Khemis Miliana and Algiers covered, and at what segment density?
+
+2. Order and pricing. Product Terms §2.12.2 limits Traffic Data to
+   internal evaluation absent an active Order. What Order covers Algeria,
+   what is the annual price, and is there a tier for a pre-revenue
+   single-country product? I would rather know the real number now than
+   discover it after building.
+
+3. Permitted use — the decisive question. My map is my own: I generate
+   tiles from OpenStreetMap data with PostGIS, and I do not render a Mapbox
+   basemap. Two things follow, and I need both answered explicitly:
+   - May I display Mapbox Traffic Data as an overlay on my own
+     non-Mapbox map?
+   - May I derive routing costs from it — i.e. compute a travel-time
+     estimate and offer an alternative route — or is that "deriving or
+     extracting" under §1.6 and therefore excluded?
+
+4. Vehicle usage. §1.2.2 requires an additional license for applications
+   related to vehicle usage. Zahma is a driving decision app used before and
+   during a trip. Does that trigger the additional license, and what does it
+   cost?
+
+### Two further questions on data provenance and accuracy
+
+5. Provenance. Is Mapbox Traffic Data sourced from Google in any way, or
+   is it independently collected? I want to be certain there is no
+   dependency on, or derivation from, Google Maps content — both for
+   licensing clarity and because I cannot use Google-derived data in this
+   product.
+
+6. Accuracy relative to Google. For Algeria specifically, how does
+   Mapbox Traffic Data compare with Google's live traffic in terms of
+   detection latency, segment coverage, and the ability to identify a
+   sudden incident rather than a recurring pattern? I am not assuming parity
+   — I am asking whether you have measured it, and if so, whether you can
+   share the comparison. If you cannot share it, an honest "we do not
+   publish a comparison" is more useful to me than a marketing claim,
+   because my product's promise is that every number it shows is measured.
+
+To be transparent about my own position: I have no measurement of
+Google's accuracy in Algeria, because Google's terms prohibit me from using
+their data in this product. So I am not asking you to beat a benchmark I
+can verify — I am asking what you can substantiate.
+
+### What I am not asking for
+
+I am not asking for a free tier, a trial extension, or a discount before
+understanding the real price. I am asking whether the product can be licensed
+at all for this use, because if it cannot, I will build the live layer from my
+own users' measurements instead — and I would rather make that decision with
+your answer in hand than guess.
+
+I am also happy to sign an NDA or provide more detail on architecture if that
+helps. A 20-minute call would resolve all six points faster than email.
+
+Thank you for your time.
+
+Kind regards,
+Toufik Benali
+dbdz200@gmail.com · +213 000 000 0000
+Zahma — traffic decisions for Algeria
