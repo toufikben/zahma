@@ -1,4 +1,4 @@
-"""حرّاس نافذة القياس الحي — «الآن» ليست «بعد ساعتين».
+﻿"""حرّاس نافذة القياس الحي — «الآن» ليست «بعد ساعتين».
 
 **العيب الحقيقي الذي يمنعه هذا الملف:** كان `departure_curve` يمرّر سرعة
 اللحظة الحاضرة إلى تقدير رحلة تخرج بعد ساعتين أو ثلاث. النتيجة أن منحنى
@@ -81,7 +81,7 @@ class TestEstimateRouteWindow:
         # نمنع التوجيه الحقيقي: نكتفي بأن الاستدعاء لا يصل للحي.
         from zahma.predict.router import PathResult
 
-        not_found = PathResult(seg_ids=[], length_m=0.0, found=False, reason="test")
+        not_found = PathResult(seg_ids=[], length_m=0.0, found=False)
         monkeypatch.setattr(
             "zahma.predict.router.route", lambda *a, **k: not_found
         )
@@ -107,7 +107,7 @@ class TestEstimateRouteWindow:
 
         from zahma.predict.router import PathResult
 
-        not_found = PathResult(seg_ids=[], length_m=0.0, found=False, reason="test")
+        not_found = PathResult(seg_ids=[], length_m=0.0, found=False)
         monkeypatch.setattr("zahma.predict.router.route", lambda *a, **k: not_found)
         monkeypatch.setattr("zahma.predict.router.speeds_at", lambda **k: {})
 
@@ -183,3 +183,4 @@ class TestDepartureCurveWindow:
             confidence=0.6, saving_vs_now_s=0.0, data_state="estimated",
         )
         assert o.data_state == "estimated"
+

@@ -71,24 +71,38 @@ def load_segments(batch: int = 5000, allow_measurement_loss: bool = False) -> in
         # `samples`, `segment_pair_samples`, `speed_profiles` و`route_samples`
         # كلها REFERENCES segments(...) ON DELETE CASCADE. أمر TRUNCATE CASCADE
         # كان يمحوها بصمت مع الشبكة — أُتلفت به 829,514 قياساً حقيقياً مرة.
-        # الآن: نرفض العمل إن وُجدت قياسات، إلا بطلب صريح من المستخدم.
-        meas = s.execute(
+        #
+        # الحماية على القياس **الحقيقي** فقط: صفوف `mock` منحنى رياضي
+        # يُعاد توليده في ثوانٍ (mock-fill)، فلا معنى لتعطيل إعادة البناء
+        # لأجلها. أما القياس الحقيقي فلا يُستعاد.
+        real = s.execute(
             text(
-                "SELECT (SELECT count(*) FROM samples)"
-                " + (SELECT count(*) FROM segment_pair_samples)"
-                " + (SELECT count(*) FROM route_samples)"
+                "SELECT (SELECT count(*) FROM samples WHERE source::text <> 'mock')"
+                " + (SELECT count(*) FROM segment_pair_samples"
+                "    WHERE source::text <> 'mock')"
+                " + (SELECT count(*) FROM route_samples"
+                "    WHERE source::text <> 'mock')"
             )
         ).scalar_one()
-        if meas and not allow_measurement_loss:
+        mock = s.execute(
+            text(
+                "SELECT (SELECT count(*) FROM samples WHERE source::text = 'mock')"
+                " + (SELECT count(*) FROM segment_pair_samples WHERE source::text = 'mock')"
+                " + (SELECT count(*) FROM route_samples WHERE source::text = 'mock')"
+            )
+        ).scalar_one()
+        if real and not allow_measurement_loss:
             raise RuntimeError(
-                f"إعادة تحميل الشبكة ستتلف {meas:,} قياساً حقيقياً "
+                f"إعادة تحميل الشبكة ستتلف {real:,} قياساً حقيقياً "
                 "(samples/segment_pair_samples/route_samples).\n"
                 "خذ نسخة احتياطية أولاً:\n"
                 "  pg_dump -Fc -U zahma zahma > zahma.dump\n"
                 "ثم أعد التشغيل مع --allow-measurement-loss إن كنت تقبل الفقد."
             )
-        if meas:
-            print(f"[load] تحذير: سيُتلف {meas:,} قياساً — طُلب صراحةً")
+        if real:
+            print(f"[load] تحذير: سيُتلف {real:,} قياساً حقيقياً — طُلب صراحةً")
+        if mock:
+            print(f"[load] ملاحظة: {mock:,} صف mock سيُحذف (يُعاد توليده بـmock-fill)")
 
         # DELETE لا TRUNCATE: TRUNCATE CASCADE يتجاهل نيّة الحفاظ على القياسات،
         # أما DELETE فيحترم ترتيب المفاتيح الأجنبية ويمكن التحكم فيه.

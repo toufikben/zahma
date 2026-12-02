@@ -299,6 +299,7 @@ def departure(req: DepartureRequest) -> JSONResponse:
             "confidence": round(float(o.confidence), 3),
             "saving_vs_now_min": round(o.saving_vs_now_s / 60, 1),
             "data_state": o.data_state,
+            "data_state_label": _state_payload(o.data_state),
         }
         for o in curve
     ]

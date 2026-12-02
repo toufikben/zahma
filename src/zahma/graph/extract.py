@@ -29,12 +29,35 @@ BBOX = [PILOT_BBOX[1], PILOT_BBOX[0], PILOT_BBOX[3], PILOT_BBOX[2]]
 
 NODES_OUT = DATA_PROCESSED / "osm_nodes.parquet"
 EDGES_OUT = DATA_PROCESSED / "osm_edges.parquet"
+BBOX_STAMP = DATA_PROCESSED / "osm_extract.bbox"
+
+
+def _bbox_fingerprint() -> str:
+    """بصمة النطاق — تُخزَّن مع المخرجات ليُكشف تغيّر BBOX.
+
+    العطل الذي أصلحته: كان `extract()` يعيد الكاش إذا وُجد الملفان، بلا
+    أي ذكر للنطاق. غيّرت الحدّ الغربي ليدخل العطاف، فأعاد البناء الشبكة
+    **القديمة** بصمت وأعلن النجاح. الأسوأ من الخطأ خطأ يبدو كأنه نجاح.
+    """
+    return ",".join(f"{v:.6f}" for v in BBOX)
 
 
 def extract(force: bool = False) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
-    if NODES_OUT.exists() and EDGES_OUT.exists() and not force:
+    stamp_ok = (
+        BBOX_STAMP.exists()
+        and BBOX_STAMP.read_text(encoding="utf-8").strip() == _bbox_fingerprint()
+    )
+    if NODES_OUT.exists() and EDGES_OUT.exists() and stamp_ok and not force:
         print("[extract] using cached nodes/edges")
         return pd.read_parquet(NODES_OUT), gpd.read_parquet(EDGES_OUT)
+
+    if NODES_OUT.exists() and not stamp_ok:
+        print(
+            "[extract] نطاق الاستخراج تغيّر — إعادة قراءة PBF "
+            f"(القديم: {BBOX_STAMP.read_text(encoding='utf-8').strip() if BBOX_STAMP.exists() else 'غير معروف'}، "
+            f"الجديد: {_bbox_fingerprint()})",
+            flush=True,
+        )
 
     if not PBF.exists():
         raise FileNotFoundError(PBF)
@@ -59,6 +82,7 @@ def extract(force: bool = False) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
     DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
     nodes_out.to_parquet(NODES_OUT)
     edges_out.to_parquet(EDGES_OUT)
+    BBOX_STAMP.write_text(_bbox_fingerprint(), encoding="utf-8")
     print(f"[extract] wrote {NODES_OUT.name}, {EDGES_OUT.name}", flush=True)
     return nodes_out, edges_out
 

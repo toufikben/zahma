@@ -535,7 +535,9 @@
             const w = 12 + 88 * (o.duration_min - min) / span;
             const isBest = o.depart_at === bestKey;
             const st = o.data_state || 'estimated';
-            const stLabel = st === 'measured' ? 'مقاس' : st === 'unknown' ? 'مجهول' : 'مقدَّر';
+            // التسمية من الخادم لا من المتصفح: الخادم وحده يعرف إن كانت
+            // ملفات التعريف مبنية على قياس أو على منحنى اصطناعي.
+            const stLabel = o.data_state_label || st;
             return '<div class="curve-row' + (isBest ? ' best' : '') + '">' +
               '<span class="mono">' + o.depart_at.slice(11, 16) +
               '<span class="row-state ' + st + '" title="' + stLabel + '"></span></span>' +

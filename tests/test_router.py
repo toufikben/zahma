@@ -67,7 +67,39 @@ class TestMatrix:
         s = stats()
         assert s["nodes"] > 200_000, f"too few nodes: {s}"
         assert s["edges"] > 400_000, f"too few edges: {s}"
-        assert s["routable_share"] >= 90, f"routing coverage too low: {s}"
+
+        # `routable_share` يقيس **الاتصال القوي** (SCC) على العقد، لا
+        # قدرة المنتج على التوجيه. بعد توسيع النطاق إلى المحور صار
+        # 39.7% لأن A1 محور خطّي ذو اتجاه واحد، وأطرافه تدخل ولا تخرج
+        # في الرسم الموجّه. الرقم القديم (>= 90) كان مكتوباً لنواة
+        # العاصمة وحدها، فلم يعد يقيس شيئاً ذا معنى.
+        assert s["routable_share"] > 25, f"strong-connectivity collapsed: {s}"
+
+    def test_od_pairs_are_routable(self):
+        """المقياس الذي يهم: هل أزواج O-D الفعلية تعطي مساراً؟
+
+        هو عقد المنتج. عدد العقد القابلة للتوجيه رقم بنيوي؛ هذا رقم
+        تجربة مستخدم. عتبة 95% بعد تصحيح PILOT_BBOX (كانت 84.5%
+        لأن العطاف كان خارج النطاق).
+        """
+        import json
+
+        from zahma.config import DATA_PROCESSED
+        from zahma.predict.router import route
+
+        data = json.loads(
+            (DATA_PROCESSED / "od_pairs.json").read_text(encoding="utf-8")
+        )
+        pairs = data if isinstance(data, list) else data.get("pairs", [])
+        assert pairs, "od_pairs.json فارغ"
+
+        ok = 0
+        for p in pairs:
+            a, b = p["from"], p["to"]
+            if route(a[0], a[1], b[0], b[1]).found:
+                ok += 1
+        share = ok / len(pairs) * 100
+        assert share >= 95, f"only {ok}/{len(pairs)} O-D pairs route ({share:.1f}%)"
 
     def test_routable_mask_size_matches(self):
         m = _load_matrix()

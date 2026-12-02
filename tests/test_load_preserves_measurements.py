@@ -50,13 +50,13 @@ def test_refuses_to_load_when_measurements_exist():
 
     with session_scope() as s:
         seg_id = s.execute(text("SELECT seg_id FROM segments LIMIT 1")).scalar_one()
-        s.execute(
+        new_id = s.execute(
             text(
                 "INSERT INTO samples (segment_id, source, ts_utc, ts_bucket, speed_kmh)"
-                " VALUES (:sid, 'mapbox', now(), now(), 40.0)"
+                " VALUES (:sid, 'mapbox', now(), now(), 40.0) RETURNING id"
             ),
             {"sid": seg_id},
-        )
+        ).scalar_one()
 
     before = _count_measurements()
     assert before > 0
@@ -68,10 +68,11 @@ def test_refuses_to_load_when_measurements_exist():
         # والأهم: القياس ما زال موجوداً بعد الرفض.
         assert _count_measurements() == before, "الرفض حدث لكن القياس ضاع"
     finally:
+        # بالمعرّف لا بشرط على الأعمدة: تنظيف سابق بشرط
+        # `ts_bucket = ts_utc` لم يطابق فبقي صفٌّ شارد. صفٌّ واحد
+        # من مصدر حقيقي يقلب منطق وسم المصدر كله.
         with session_scope() as s:
-            s.execute(
-                text("DELETE FROM samples WHERE source = 'mapbox' AND ts_bucket = ts_utc")
-            )
+            s.execute(text("DELETE FROM samples WHERE id = :i"), {"i": new_id})
 
 
 @needs_db
