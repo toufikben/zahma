@@ -74,6 +74,7 @@ jobs:
             tests/test_live_window_honesty.py \
             tests/test_hubs_in_bbox.py \
             tests/test_extract_cache_bbox.py \
+            tests/test_best_departure_threshold.py \
             -v --tb=short
 
   # ---------------------------------------------------------------
