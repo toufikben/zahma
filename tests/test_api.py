@@ -36,6 +36,16 @@ class TestHealth:
         ps, pw, pn, pe = j["coverage"]["pilot_bbox"]
         assert ps <= cs and pw <= cw and pn >= cn and pe >= ce
 
+    def test_health_declares_whether_data_is_synthetic(self):
+        """الصحة تكشف مصدر الأرقام: اصطناعي أم مقيس.
+
+        بلا هذا الحقل يقرأ المراجع أرقاماً ويظنها قياساً. إعلان الوسم
+        في أول نقطة يفتحها أي أحد يجعل السؤال مطروحاً قبل أن يُطرح.
+        """
+        j = client.get("/api/health").json()
+        assert "profiles_synthetic" in j
+        assert isinstance(j["profiles_synthetic"], bool)
+
     def test_health_never_claims_db_ok_without_checking(self):
         """`db` موجود دائماً، لكن `ok` صادق."""
         j = client.get("/api/health").json()

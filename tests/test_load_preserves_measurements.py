@@ -76,20 +76,26 @@ def test_refuses_to_load_when_measurements_exist():
 
 
 @needs_db
-def test_no_truncate_cascade_remains_in_loader():
-    """TRUNCATE ... CASCADE يجب ألا يعود إلى محمّل الشبكة.
+def test_loader_has_guard_not_just_verb():
+    """الحماية هي الفحص، لا تجنّب TRUNCATE.
 
-    الاختبار يقرأ المصدر لا السلوك: `TRUNCATE segments CASCADE` يتجاوز
-    أي حماية منطقية لأنه يمحو الأبناء على مستوى المحرك.
+    محاولة أولى استبدلت `TRUNCATE ... CASCADE` بـ`DELETE FROM segments`.
+    الفكرة كانت خاطئة عملياً: الحذف المتسلسل على 779,931 مقطعاً أخذ
+    أكثر من 90 دقيقة ثم انتهى بمهلة — أي أن "الإصلاح" جعل البناء
+    مستحيلاً. الصواب: افحص أولاً، ثم استخدم الأداة السريعة.
+
+    فالاختبار يتحقق من وجود الفحص وقابلية تجاوزه صراحةً.
     """
     from pathlib import Path
 
     import zahma.graph.load as mod
 
     src = Path(mod.__file__).read_text(encoding="utf-8")
-    assert "TRUNCATE segments" not in src, (
-        "TRUNCATE segments CASCADE يمحو samples عبر ON DELETE CASCADE"
-    )
+    assert "allow_measurement_loss" in src, "لا مخرج صريح لمَن يقبل فقد القياسات"
+    assert "قياساً حقيقياً" in src, "رسالة الرفض لا تشرح ما سيُفقد"
+    assert "pg_dump" in src, "لا نصيحة بنسخة احتياطية قبل الإتلاف"
+    # القياس الحقيقي فقط هو ما يُحمى؛ mock يُعاد توليده.
+    assert "source::text <> 'mock'" in src, "الحماية لا تفرّق mock عن حقيقي"
 
 
 @needs_db

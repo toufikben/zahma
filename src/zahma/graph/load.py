@@ -106,7 +106,12 @@ def load_segments(batch: int = 5000, allow_measurement_loss: bool = False) -> in
 
         # DELETE لا TRUNCATE: TRUNCATE CASCADE يتجاهل نيّة الحفاظ على القياسات،
         # أما DELETE فيحترم ترتيب المفاتيح الأجنبية ويمكن التحكم فيه.
-        s.execute(text("DELETE FROM segments"))
+        #
+        # **لماذا عاد TRUNCATE هنا:** DELETE على 779,931 مقطعاً مع أبنائها
+        # يستدعي CASCADE صفاً صفاً، فاستغرق أكثر من 90 دقيقة ثم انتهى
+        # بمهلة. الحماية ليست في نوع الأمر بل في الفحص أعلاه: بعد أن
+        # يقرّر الفحص أن الحذف مسموح، TRUNCATE هو الأداة الصحيحة.
+        s.execute(text("TRUNCATE segments CASCADE"))
         for i in range(0, len(rows), batch):
             s.execute(sql, rows[i : i + batch])
             print(f"  {min(i + batch, len(rows)):,}/{len(rows):,}", end="\r")

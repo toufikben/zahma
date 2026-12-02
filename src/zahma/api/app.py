@@ -145,6 +145,8 @@ def health() -> dict[str, Any]:
             "core_bbox": list(CORE_BBOX),
             "pilot_bbox": list(PILOT_BBOX),
         },
+        # من يقرأ الصحة يعرف فوراً أن الأرقام اصطناعية، لا يسأل لاحقاً.
+        "profiles_synthetic": _profiles_are_synthetic(),
     }
 
 
