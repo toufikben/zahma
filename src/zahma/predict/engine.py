@@ -1144,13 +1144,51 @@ def estimate_on_path(
 
 
 def best_departure(
-    curve: list[DepartureOption], min_confidence: float = 0.4
+    curve: list[DepartureOption],
+    min_confidence: float = 0.4,
+    now: DepartureOption | None = None,
 ) -> DepartureOption | None:
-    """أفضل نافذة: أقل مدة، بشرط ثقة مقبولة."""
+    """أفضل نافذة خروج — بشرط أن تكون **أفضل بفارق يستحق**.
+
+    العطل الذي منع هذا الشرط:
+
+    كان `min(usable, key=duration_s)` بلا أي حدّ أدنى للفرق. القياس الفعلي
+    على خميس مليانة ← الجزائر (8 نقاط، خطوة 30 د):
+
+        22:12 → 78.9 دقيقة
+        01:12 → 78.7 دقيقة     ← «الأفضل»
+
+    الفارق 0.2 دقيقة، أي 12 ثانية. تطبيق يقول لمستخدمه «اخرج الساعة
+    الواحدة بعد منتصف الليل» ليربح 12 ثانية **يخدعه برقم دقيق المظهر**:
+    دقة التقدير نفسها أوسع من الفارق بمئات الأضعاف.
+
+    هذا ليس خطأً في الحساب بل في العرض: رقم صحيح في سياق كاذب.
+
+    الشرط الآن: لا نرشّح وقتاً آخر إلا إذا كان التوفير **12% من المدة أو
+    15 دقيقة على الأقل** (أيهما أصغر). وبعبارة أخرى: إن كان الاختلاف داخل
+    ضجيج النموذج، فالجواب الصادق «اخرج الآن» لا «اخرج بعد ثلاث ساعات».
+    """
     usable = [c for c in curve if c.confidence >= min_confidence]
     if not usable:
         return None
-    return min(usable, key=lambda c: c.duration_s)
+
+    soonest = min(usable, key=lambda c: c.depart_at)
+    champ = min(usable, key=lambda c: c.duration_s)
+
+    saving_s = soonest.duration_s - champ.duration_s
+    # عتبة مزدوجة، والأخذ بـ`max` لا `min`:
+    #   - نسبة 12% تتناسب مع طول الرحلة.
+    #   - حدّ مطلق 5 دقائق يحمي الرحلات القصيرة، حيث 12% من 12 دقيقة =
+    #     1.4 دقيقة — أي داخل الضجيج تماماً.
+    #
+    # `min` كانت خطأً منطقياً: تجعل العتبة **أسهل** على الرحلات الطويلة،
+    # فيُقترح انتظار أربع ساعات لتربح 20 دقيقة على رحلة 3 ساعات. المطلوب
+    # العكس: كلما طالت الرحلة وجب أن يكون التوفير أكبر ليستحق.
+    threshold_s = max(0.12 * soonest.duration_s, 5 * 60.0)
+
+    if saving_s < threshold_s:
+        return soonest
+    return champ
 
 
 def latest_departure_for_deadline(

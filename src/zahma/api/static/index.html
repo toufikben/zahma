@@ -526,7 +526,12 @@
           const bestKey = dep.best ? dep.best.depart_at : null;
 
           $('curve-note').textContent = dep.best
-            ? 'الأفضل: اخرج ' + dep.best.depart_at.slice(11, 16) + ' — توفير ' + money(dep.best.saving_vs_now_min) + ' دقيقة'
+            ? (dep.best.is_now
+                // «توفير 0.2 دقيقة» رقم صحيح في سياق كاذب: الفارق داخل
+                // ضجيج النموذج. نقول الحقيقة بدل تزيينها برقم دقيق المظهر.
+                ? 'اخرج الآن — لا وقت آخر في الساعات القادمة يوفّر فرقاً يستحق الانتظار.'
+                : 'الأفضل: اخرج ' + dep.best.depart_at.slice(11, 16) +
+                  ' — توفير ' + money(dep.best.saving_vs_now_min) + ' دقيقة')
             : 'لا نافذة بثقة كافية.';
 
           // **المنحنى يعرض حالة كل نقطة، لا حالة واحدة للكل.** نقطة قريبة

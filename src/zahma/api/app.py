@@ -336,6 +336,11 @@ def departure(req: DepartureRequest) -> JSONResponse:
                         (curve[0].duration_s - best.duration_s) / 60, 1
                     ),
                     "data_state": best.data_state,
+                    "data_state_label": _state_payload(best.data_state),
+                    # هل التوصية هي «الآن» لأن الانتظار لا يستحق؟
+                    # الواجهة تحتاج هذا الفرق: «اخرج الآن» ليست توصية
+                    # ضعيفة، بل نتيجة أن كل الأوقات الأخرى داخل الضجيج.
+                    "is_now": best.depart_at == curve[0].depart_at,
                 }
                 if best
                 else None
