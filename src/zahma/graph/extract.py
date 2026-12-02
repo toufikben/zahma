@@ -18,10 +18,14 @@ import geopandas as gpd
 import pandas as pd
 import pyrosm
 
-from zahma.config import ALGIERS_BBOX, DATA_PROCESSED, DATA_RAW
+from zahma.config import DATA_PROCESSED, DATA_RAW, PILOT_BBOX
 
 PBF = DATA_RAW / "algeria-latest.osm.pbf"
-BBOX = [ALGIERS_BBOX[1], ALGIERS_BBOX[0], ALGIERS_BBOX[3], ALGIERS_BBOX[2]]
+# **النطاق المستخدم في البناء = المحور التجريبي.**
+# كان `ALGIERS_BBOX` (الولاية فقط)، فكانت خميس مليانة/عين الدفلى خارج
+# الشبكة تماماً: أي طلب منها يردّ «خارج التغطية» — وهو صحيح لكنه يعني
+# أن المنتج لا يخدم هدفه المعلن. نوسّع إلى المحور ونقيس الثمن.
+BBOX = [PILOT_BBOX[1], PILOT_BBOX[0], PILOT_BBOX[3], PILOT_BBOX[2]]
 
 NODES_OUT = DATA_PROCESSED / "osm_nodes.parquet"
 EDGES_OUT = DATA_PROCESSED / "osm_edges.parquet"

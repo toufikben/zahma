@@ -1,0 +1,66 @@
+{
+  "_note": "إحداثيات محقّقة من Nominatim/OSM قبل تثبيت PILOT_BBOX وPILOT_PLACES. كل رقم هنا مقيس من ردّ API فعلي، لا من الذاكرة. من أراد التحقق فليعد الاستعلام نفسه.",
+  "_verified_at_utc": "2026-12-02",
+  "_endpoint": "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=<query>",
+  "_user_agent": "zahma-pilot-bbox/0.1 (verification)",
+  "places": {
+    "khemis_miliana": {
+      "query": "Khemis Miliana, Ain Defla, Algeria",
+      "lat": 36.2560052,
+      "lon": 2.2206013,
+      "display_name": "Khemis Milana, Daïra Khemis Meliana, عين الدفلى Aïn Defla, Algeria",
+      "osm_note": "الاسم في OSM مكتوب Khemis Milana (بلا ياء). نفس البلدة."
+    },
+    "ain_defla": {
+      "query": "Ain Defla, Algeria",
+      "lat": 36.1586843,
+      "lon": 2.0842817,
+      "display_name": "عين الدفلى Aïn Defla, Algeria",
+      "osm_note": "مقر الولاية. ليست خميس مليانة — بينهما ~13 كم. الخلط بينهما خطأ سابق صُحّح."
+    },
+    "blida": {
+      "query": "Blida, Algeria",
+      "lat": 36.4705658,
+      "lon": 2.8274937,
+      "display_name": "Blida, Daïra Blida, البليدة, Algeria",
+      "osm_note": "على محور A1 بين الجزائر وخميس مليانة — نقطة قياس وسطية حقيقية."
+    },
+    "alger_centre": {
+      "query": "Alger Centre, Alger, Algeria",
+      "lat": 36.7763351,
+      "lon": 3.0582109,
+      "display_name": "Alger-Centre, Alger, Algeria"
+    },
+    "el_attaf": {
+      "query": "El Attaf, Ain Defla, Algeria",
+      "lat": 36.2244328,
+      "lon": 1.6725159,
+      "display_name": "El Attaf, Ain Defla, Algeria",
+      "osm_note": "غرب خميس مليانة. يُستخدم لتحديد الحدّ الغربي للمحور."
+    },
+    "boumedfaa": {
+      "query": "Boumedfaa, Ain Defla, Algeria",
+      "lat": 36.3700317,
+      "lon": 2.4732963,
+      "display_name": "Boumedfaa, Ain Defla, Algeria"
+    },
+    "miliana": {
+      "query": "Miliana, Ain Defla, Algeria",
+      "lat": 36.3047698,
+      "lon": 2.2268210,
+      "display_name": "Miliana, Ain Defla, Algeria"
+    },
+    "ksar_el_boukhari": {
+      "query": "Ksar el Boukhari, Medea, Algeria",
+      "lat": 35.8863227,
+      "lon": 2.7501580,
+      "display_name": "Ksar El Boukhari, قصر البخاري, Algeria",
+      "osm_note": "جنوب المحور على الطريق الوطني رقم 1. خارج PILOT_BBOX (lat 35.886 < 36.10) — لا يُدرج في نقاط المحور، ويُذكر كحدّ للتوسّع القادم."
+    }
+  },
+  "bbox_derivation": {
+    "pilot_bbox": [36.10, 1.85, 36.88, 3.45],
+    "reasoning": "جنوباً 36.10 يغطي خميس مليانة (36.256) بهامش ~17 كم ولا يهبط إلى قصر البخاري (35.886). شمالاً 36.88 يغطي الجزائر العاصمة (36.776) بهامش ~11 كم. غرباً 1.85 يغطي العطاف (1.673) بهامش، وشرقاً 3.45 يغطي الجزائر الشرقية (3.35) بهامش 0.10. النطاق يغطي الطريق لا مستطيلاً أكبر بلا داعٍ.",
+    "not_yet_measured": "هذه مستطيلات تغطية، لا دليل على وجود شبكة OSM كاملة داخلها. القياس الحقيقي يأتي بعد البناء (build-network) وقراءة network_summary.json."
+  }
+}

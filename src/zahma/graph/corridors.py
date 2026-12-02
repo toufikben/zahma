@@ -19,11 +19,11 @@ import numpy as np
 import pandas as pd
 from shapely.geometry import Point
 
-from zahma.config import ALGIERS_BBOX, DATA_PROCESSED
+from zahma.config import DATA_PROCESSED
 
 # نقاط جذب رئيسية في العاصمة — تُخدم كأطراف لأزواج O-D.
 # مختارة يدوياً من التخطيط الحضري (جامعات، أسواق، محطات، أحياء كبرى).
-HUBS = [
+HUBS_CORE = [
     # الاسم، lat، lon، وزن
     ("وسط العاصمة - ساحة أودان", 36.7705, 3.0589, 1.0),
     ("باب الزوار", 36.7167, 3.1833, 0.9),
@@ -56,6 +56,39 @@ HUBS = [
     ("بئر توتة", 36.6900, 3.0200, 0.5),
     ("السواقي", 36.7300, 3.1500, 0.5),
 ]
+
+# ============================================================
+# المحور التجريبي — أين يحدث الطلب الحقيقي
+# ============================================================
+#
+# **العيب الذي أصلحه هذا القسم:** `HUBS` كلها داخل العاصمة. فكانت أزواج
+# O-D كلها داخل المدينة، ولم يكن المحور (خميس مليانة/عين الدفلى) طرفاً
+# في زوج واحد. الشبكة قد تمتد إليه، لكن لا أحد يقيسه — أي أن التوسّع
+# كان في الخريطة لا في القياس.
+#
+# **كل إحداثية هنا من `evidence/pilot_bbox.json`** (Nominatim)، لا من
+# الذاكرة. الاختبار `test_corridor_hubs.py` يتحقق من ذلك.
+HUBS_PILOT = [
+    ("خميس مليانة", 36.2560, 2.2206, 1.0),
+    ("عين الدفلى", 36.1587, 2.0843, 0.85),
+    ("البليدة", 36.4706, 2.8275, 0.9),
+    ("مليانة", 36.3048, 2.2268, 0.6),
+    ("بومدفع", 36.3700, 2.4733, 0.5),
+    ("العطاف", 36.2244, 1.6725, 0.5),
+]
+
+# الحوض الكامل: العاصمة + المحور. الترتيب يضع العاصمة أولاً (الوزن
+# الأعلى) فلا يطغى المحور على القياس الحضري القائم.
+HUBS = HUBS_CORE + HUBS_PILOT
+
+
+def _haversine_km(lat1, lon1, lat2, lon2) -> float:
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = p2 - p1
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
 
 
 def pick_corridors(segments: gpd.GeoDataFrame, n: int = 20) -> list[dict]:
@@ -136,32 +169,37 @@ def pick_corridors(segments: gpd.GeoDataFrame, n: int = 20) -> list[dict]:
     return out
 
 
-def _haversine_km(lat1, lon1, lat2, lon2) -> float:
-    r = 6371.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = p2 - p1
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(a))
-
-
-def build_od_pairs(max_pairs: int = 200, min_km: float = 5.0, max_km: float = 30.0) -> list[dict]:
-    """يبني أزواج انطلاق/وصول مغطية للمدينة.
+def build_od_pairs(
+    max_pairs: int = 200,
+    min_km: float = 5.0,
+    max_km: float = 30.0,
+    highway_max_km: float = 150.0,
+) -> list[dict]:
+    """يبني أزواج انطلاق/وصول مغطية للمدينة **وللمحور**.
 
     الاستراتيجية:
-    1. كل زوج بين نقاط الجذب (30 نقطة) مع مسافة معقولة.
+    1. كل زوج بين نقاط الجذب مع مسافة معقولة.
     2. ترتيب حسب الوزن المركب (أهمية الطرفين).
     3. اختيار موزّع جغرافياً حتى لا تتركز كل الأزواج في الوسط.
 
-    الحد الأقصى 30 كم يعكس واقع العاصمة: أبعد رحلة يومية نموذجية.
+    **لماذا حدّان للمسافة لا واحد:** `max_km=30` يعكس واقع العاصمة: أبعد
+    رحلة يومية نموذجية داخلها. لكن خميس مليانة ↔ الجزائر ~85 كم. لو
+    طبّقنا 30 على الكل، لكان المحور خارج كل زوج — وهو نفس العيب الذي
+    أُصلح في `HUBS`. الحدّ الثاني يُطبَّق فقط على الأزواج التي أحد
+    طرفيها في المحور، فلا تتضخم أزواج العاصمة الداخلية.
     """
+    core_names = {n for n, *_ in HUBS_CORE}
+
     cands = []
     for i, (n1, la1, lo1, w1) in enumerate(HUBS):
         for j, (n2, la2, lo2, w2) in enumerate(HUBS):
             if j <= i:
                 continue
             d = _haversine_km(la1, lo1, la2, lo2)
-            if d < min_km or d > max_km:
+            # زوج داخلي في العاصمة: حدّه 30 كم. زوج يمسّ المحور: 150 كم.
+            both_core = n1 in core_names and n2 in core_names
+            limit = max_km if both_core else highway_max_km
+            if d < min_km or d > limit:
                 continue
             cands.append(
                 {
@@ -172,7 +210,7 @@ def build_od_pairs(max_pairs: int = 200, min_km: float = 5.0, max_km: float = 30
                     "to_lat": la2,
                     "to_lon": lo2,
                     "crow_km": round(d, 2),
-                    "weight": round((w1 + w2) / 2 * (1 + d / max_km), 4),
+                    "weight": round((w1 + w2) / 2 * (1 + d / limit), 4),
                 }
             )
 

@@ -159,8 +159,99 @@ def build_segments() -> gpd.GeoDataFrame:
     return gpd.GeoDataFrame(out, crs="EPSG:4326")
 
 
+def _contract_chains(
+    G: nx.Graph,
+) -> tuple[nx.Graph, dict[tuple[int, int], list[tuple[int, int]]]]:
+    """يطوي سلاسل العقد ذات الدرجة 2 في حافة واحدة.
+
+    لماذا هذا صحيح وليس تقريباً:
+    عقدة درجتها 2 لا يمكن أن تكون نقطة تفرّع، فأي مسار أقصر يمرّ بها
+    يمرّ عبر الحافتين المتصلتين بها حتماً. طيّها يحفظ بنية المسارات
+    الأقصر بين كل زوج عقد درجتها ≠ 2 حرفياً — لا يتغيّر أي مسار،
+    فقط يُختصر تمثيله.
+
+    في شبكة OSM أغلب العقد نقاط انحناء على نفس الطريق، فالمكسب كبير.
+
+    يعيد: (الرسم المطويّ، خريطة حافة مطويّة → حواف الأصل التي تمثّلها)
+    """
+    deg = dict(G.degree())
+    key = {n for n, d in deg.items() if d != 2}
+
+    H = nx.Graph()
+    chains: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    visited: set[tuple[int, int]] = set()
+
+    def _edge(u: int, v: int) -> tuple[int, int]:
+        return (u, v) if u <= v else (v, u)
+
+    def _walk(start: int, first: int) -> tuple[int | None, list[tuple[int, int]]]:
+        """يمشي من start عبر first حتى يبلغ عقدة مفتاحية أو يعلق.
+
+        يعيد (العقدة المفتاحية، المسار). العقدة None تعني أن المسار
+        غير قابل للطيّ (دخل حلقة أو انتهى بلا مفتاح) — فيُحفظ كما هو.
+        """
+        path: list[tuple[int, int]] = []
+        prev, cur = start, first
+        while True:
+            e = _edge(prev, cur)
+            if e in visited:
+                return None, path
+            path.append(e)
+            visited.add(e)
+            if cur in key:
+                return cur, path
+            nxt = [x for x in G[cur] if x != prev]
+            if not nxt:  # طريق مسدود (نهاية مقطوعة بحدود النطاق)
+                return None, path
+            prev, cur = cur, nxt[0]
+
+    def _keep(path: list[tuple[int, int]]) -> None:
+        """يحفظ حواف المسار كما هي بلا طيّ."""
+        for u, v in path:
+            if not H.has_edge(u, v):
+                H.add_edge(u, v, weight=G[u][v].get("weight", 1.0))
+            chains[_edge(u, v)] = [_edge(u, v)]
+
+    for start in key:
+        for nb in list(G[start]):
+            if _edge(start, nb) in visited:
+                continue
+            end, path = _walk(start, nb)
+            if end is None:
+                # غير قابل للطيّ (حلقة أو طريق مسدود): نُبقيه حرفياً.
+                _keep(path)
+                continue
+            w = sum(G[u][v].get("weight", 1.0) for u, v in path)
+            k = _edge(start, end)
+            if H.has_edge(*k):
+                if w < H[k[0]][k[1]]["weight"]:
+                    H[k[0]][k[1]]["weight"] = w
+                    chains[k] = path
+            else:
+                H.add_edge(k[0], k[1], weight=w)
+                chains[k] = path
+
+    # حواف لم تُزر: مكوّنات كلها درجة 2 (حلقات) أو حواف بين عقدتين مفتاحيتين.
+    for u, v in G.edges():
+        e = _edge(u, v)
+        if e in visited:
+            continue
+        visited.add(e)
+        w = G[u][v].get("weight", 1.0)
+        if not H.has_edge(u, v):
+            H.add_edge(u, v, weight=w)
+        chains[e] = [e]
+
+    return H, chains
+
+
 def structural_importance(gdf: gpd.GeoDataFrame, k: int = 300) -> pd.Series:
-    """Betweenness على رسم العقد الحقيقية — متصل، فالأرقام ذات معنى."""
+    """Betweenness على رسم العقد الحقيقية — متصل، فالأرقام ذات معنى.
+
+    يُحسب على الرسم المطويّ (بعد إزالة عقد الدرجة 2) لأن الطيّ يحفظ
+    المسارات الأقصر حرفياً ويقلّص الرسم بنسبة كبيرة، فيصبح الحساب
+    ممكناً بدل أن يستهلك ساعات.
+    """
     G = nx.Graph()
     for r in gdf.itertuples():
         G.add_edge(int(r.u), int(r.v), weight=max(r.travel_time_free_s, 1.0))
@@ -171,10 +262,32 @@ def structural_importance(gdf: gpd.GeoDataFrame, k: int = 300) -> pd.Series:
         f"{len(comps)} components, largest {len(comps[0])/G.number_of_nodes()*100:.1f}%"
     )
 
-    print(f"[build] betweenness (k={k}) ...")
-    bc = nx.betweenness_centrality(G, k=min(k, G.number_of_nodes()), weight="weight", seed=42)
+    H, chains = _contract_chains(G)
+    print(
+        f"[build] contracted: {H.number_of_nodes():,} nodes, "
+        f"{H.number_of_edges():,} edges "
+        f"({H.number_of_nodes()/max(G.number_of_nodes(),1)*100:.1f}% of original)"
+    )
 
-    vals = np.array([(bc.get(int(r.u), 0.0) + bc.get(int(r.v), 0.0)) / 2.0 for r in gdf.itertuples()])
+    print(f"[build] betweenness (k={k}) ...")
+    bc = nx.betweenness_centrality(
+        H, k=min(k, H.number_of_nodes()), weight="weight", seed=42
+    )
+
+    # ننسب لكل حافة أصلية أهمية السلسلة التي تنتمي إليها.
+    by_edge: dict[tuple[int, int], float] = {}
+    for (a, b), path in chains.items():
+        val = (bc.get(a, 0.0) + bc.get(b, 0.0)) / 2.0
+        for e in path:
+            by_edge[e] = val
+
+    def _val(u: int, v: int) -> float:
+        e = (u, v) if u <= v else (v, u)
+        if e in by_edge:
+            return by_edge[e]
+        return (bc.get(u, 0.0) + bc.get(v, 0.0)) / 2.0
+
+    vals = np.array([_val(int(r.u), int(r.v)) for r in gdf.itertuples()])
     mx = vals.max() if len(vals) else 0.0
     return pd.Series(vals / mx if mx > 0 else vals, index=gdf.index, name="betweenness")
 
