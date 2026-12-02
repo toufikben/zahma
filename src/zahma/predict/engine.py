@@ -174,9 +174,15 @@ class SegmentEstimate:
     length_m: float
     speed_kmh: float
     duration_s: float
-    basis: str          # live | profile | freeflow | estimated
+    basis: str          # live | profile | profile+stale | class | freeflow
     age_min: float | None = None
     confidence: float = 0.5
+    # **حالة البيانات — حقل صريح لا استنتاج.**
+    # measured: قياس فعلي لهذا المقطع الآن.
+    # estimated: نعرف شيئاً عنه (ملف/صنف) لكنه ليس قياساً.
+    # unknown: لا نعرف — السرعة الحرة فقط.
+    # الواجهة تقرأ هذا الحقل ولا تعيد حسابه، فلا تكذب واجهة ناسية.
+    data_state: str = "estimated"
 
 
 @dataclass(slots=True)
@@ -194,10 +200,25 @@ class RouteEstimate:
     # «لا أعرف» ليست «صفر». أي واجهة تعرض `minutes` وحدها ستكذب على
     # المستخدم، فالحقل يجعل الخطأ مستحيلاً بالبناء.
     routable: bool = True
+    data_state: str = "estimated"
+    # نسبة مقاطع المسار التي قيست فعلياً الآن — تُحسب مرة واحدة هنا.
+    live_share: float = 0.0
+    # عمر أقدم قياس حي استُخدم. `None` إذا لم يُستخدم أي قياس حي.
+    oldest_live_age_min: float | None = None
 
     @property
     def minutes(self) -> float:
         return round(self.duration_s / 60, 1)
+
+    def __post_init__(self) -> None:
+        """مسار غير قابل للتوجيه لا يمكن أن يحمل أي ادعاء معرفة.
+
+        الحقل الافتراضي `estimated` كان سيسمح لمسار فاشل بأن يُعرض
+        «مقدَّراً» — وهو نفس عيب `duration_s=0` الذي أصلحناه سابقاً، لكن
+        في اتجاه آخر. نفرضه هنا مرة واحدة بدل أن يتذكره كل منشئ.
+        """
+        if not self.routable:
+            self.data_state = "unknown"
 
     @property
     def minutes_p90(self) -> float:
@@ -214,6 +235,43 @@ class RouteEstimate:
 
 LIVE_MAX_AGE_MIN = 10.0     # بعدها نعتبر العينة القديمة
 LIVE_WEIGHT = 0.7           # وزن العينة الحية مقابل ملف التعريف
+
+# **أفق التلاشي — حسب المواصفة المتفق عليها:**
+#   w_live(t) = max(0, 1 - t/120)
+# أي أن قياساً عمره 120 دقيقة لا وزن له إطلاقاً. قبل هذا كانت الصيغة
+# `0.4*(1-age/60)` تختفي تماماً عند 60 دقيقة ثم تعود للصفر — سلوك
+# غير رتيب وغير موثّق في أي مكان. الآن دالة واحدة معلنة، وقيمتها عند
+# 0/60/120 ثلاثية يسهل اختبارها.
+LIVE_FADE_MIN = 120.0
+LIVE_STALE_MAX_MIN = LIVE_FADE_MIN
+
+# **حدّ تطبيق القياس الحي — عيب صدق حقيقي أُصلح.**
+#
+# القياس الحي يصف **الآن**. تمريره إلى رحلة تخرج بعد ساعتين ليس تقديراً
+# أفضل، بل كذبٌ منظّم: منحنى الخروج كان يقرأ جدول «الآن» ويعرضه كتنبؤ
+# لكل نافذة في الأفق. النتيجة أن المنحنى يبدو «مبنياً على قياس» بينما
+# هو في الحقيقة نسخة من اللحظة الحاضرة مكرّرة.
+#
+# لذلك: القياس الحي يُستخدم فقط لوقت خروجه قريب من الآن. وما بعد ذلك
+# يُبنى على ملفات التعريف وحدها — وهي المصدر الصادق الوحيد هناك.
+LIVE_APPLIES_WITHIN_MIN = 10.0
+
+# الحد الذي فوقه نعتبر المسار «مقاساً» لا «مقدَّراً».
+# **عتبة معلنة، لا رقم سحري:** أكثر من 80% من مقاطع المسار مقيسة الآن.
+MEASURED_SHARE_MIN = 0.8
+
+
+def w_live(age_min: float) -> float:
+    """وزن القياس الحي: 1.0 حديثاً، 0.5 عند 60 دقيقة، 0.0 عند 120.
+
+    خطّي ومتوقّف عند الصفر. أي عمر سالب (ساعة الجهاز تسبق المصدر) يُعامل
+    كصفر — لا نكافئ قياساً «من المستقبل» بوزن كامل.
+    """
+    if age_min <= 0:
+        return 1.0
+    if age_min >= LIVE_FADE_MIN:
+        return 0.0
+    return 1.0 - (age_min / LIVE_FADE_MIN)
 
 # **أقصى مسافة استيفاء بين شريحة معروفة والشريحة المطلوبة — عيب مقاس.**
 #
@@ -622,9 +680,12 @@ def estimate_segment(
         speed = LIVE_WEIGHT * live + (1 - LIVE_WEIGHT) * (prof or free)
         basis = "live"
         conf = 0.9 if age <= 5 else 0.8
+        state = "measured"
     elif prof is not None:
-        if live is not None and age <= 60:
-            w = max(0.0, 0.4 * (1 - age / 60))
+        if live is not None and age <= LIVE_STALE_MAX_MIN:
+            # وزن التلاشي الخطي المعلن (w_live) بدل الصيغة القديمة
+            # 0.4*(1-age/60) التي تنقطع عند 60 دقيقة بلا سبب.
+            w = 0.4 * w_live(age)
             speed = (1 - w) * prof + w * live
             basis = "profile+stale"
             conf = 0.6
@@ -633,6 +694,7 @@ def estimate_segment(
             basis = "profile"
             conf = 0.6
         age = None
+        state = "estimated"
     else:
         # لا نعرف هذا المقطع. هل نعرف صنفه؟
         prior = None
@@ -649,10 +711,12 @@ def estimate_segment(
             speed = prior
             basis = "class"
             conf = 0.35
+            state = "estimated"
         else:
             speed = free
             basis = "freeflow"
             conf = 0.3
+            state = "unknown"
         age = None
 
     speed = max(3.0, speed)
@@ -665,6 +729,7 @@ def estimate_segment(
         basis=basis,
         age_min=round(age, 1) if age is not None else None,
         confidence=conf,
+        data_state=state,
     )
 
 
@@ -798,7 +863,14 @@ def estimate_route(
     # القراءة مرتين كانت تُنتج سرعتين مختلفتين لنفس المقطع في نفس الطلب.
     speeds = speeds_at(when=when, now=now)
 
-    live_map = fetch_live_speeds_bulk(now, max_age_min=LIVE_MAX_AGE_MIN)
+    # **نفس شرط الصدق المطبَّق في `departure_curve`:**
+    # قياس اللحظة لا يصف رحلة تخرج بعد ثلاث ساعات. تمريره إلى `when`
+    # بعيد كان يعرض «مقاساً» لرحلة مستقبلية — نفس العيب الذي أُصلح في
+    # المنحنى، وكان لا يزال قائماً هنا.
+    near_now = abs((when - now).total_seconds()) <= LIVE_APPLIES_WITHIN_MIN * 60
+    live_map = (
+        fetch_live_speeds_bulk(now, max_age_min=LIVE_MAX_AGE_MIN) if near_now else {}
+    )
     prof_map = fetch_profile_speeds_bulk(b, dtype, flags)
     class_map = fetch_class_speeds_bulk(b, dtype, flags)
     ratio_map = fetch_class_ratios_bulk(b, dtype, flags)
@@ -809,6 +881,8 @@ def estimate_route(
         return RouteEstimate(
             duration_s=0.0, duration_p90_s=0.0, confidence=0.0,
             routable=False,
+            # مسار غير موجود = لا معرفة، لا «صفر دقيقة».
+            data_state="unknown",
             warnings=[_unroutable_reason(path)],
         )
 
@@ -878,6 +952,24 @@ def _aggregate(estimates: list[SegmentEstimate], now: datetime) -> RouteEstimate
 
     p90 = total * (1.0 + 0.22 * (1.0 - conf) + 0.05)
 
+    # **حالة المسار — تُشتق مرة واحدة هنا لا في الواجهة.**
+    #
+    # قاعدة صريحة: مسار ليس فيه قياس حي واحد لا يمكن أن يكون «مقاساً»،
+    # حتى لو كان ملف التعريف ممتازاً. والنسبة تعبّر عن ذلك بدقة:
+    # live_share = مقاطع مقيسة الآن / إجمالي مقاطع المسار.
+    live_share = (n_live / n) if n else 0.0
+    live_ages = [e.age_min for e in estimates if e.basis == "live" and e.age_min is not None]
+    oldest_live_age_min = max(live_ages) if live_ages else None
+
+    if not estimates:
+        state = "unknown"
+    elif live_share >= MEASURED_SHARE_MIN:
+        state = "measured"
+    elif all(e.data_state == "unknown" for e in estimates):
+        state = "unknown"
+    else:
+        state = "estimated"
+
     return RouteEstimate(
         duration_s=round(total, 1),
         duration_p90_s=round(p90, 1),
@@ -887,6 +979,9 @@ def _aggregate(estimates: list[SegmentEstimate], now: datetime) -> RouteEstimate
         weather_factor=wf,
         incident_penalty=inc_penalty,
         warnings=warnings,
+        data_state=state,
+        live_share=round(live_share, 4),
+        oldest_live_age_min=round(oldest_live_age_min, 1) if oldest_live_age_min is not None else None,
     )
 
 
@@ -902,6 +997,10 @@ class DepartureOption:
     duration_p90_s: float
     confidence: float
     saving_vs_now_s: float
+    # **حالة البيانات لكل نقطة — لا للمنحنى ككل.**
+    # النقطة القريبة من الآن قد تكون «مقاسة»، والنقطة بعد ساعتين
+    # «مقدَّرة». توحيدهما في وسم واحد يخفي هذا الفرق، وهو فرق جوهري.
+    data_state: str = "estimated"
 
 
 def departure_curve(
@@ -960,10 +1059,13 @@ def departure_curve(
     out: list[DepartureOption] = []
     for m in range(0, horizon_min + 1, step_min):
         t = now + timedelta(minutes=m)
+        # **شرط الصدق:** القياس الحي يصلح فقط لما هو الآن تقريباً.
+        # نافذة بعد ساعتين تُبنى على ملف التعريف، لا على سرعة اللحظة.
+        allow_live = m <= LIVE_APPLIES_WITHIN_MIN
         if m == 0:
             est = base
         else:
-            est = estimate_on_path(seg_ids, when=t, now=now)
+            est = estimate_on_path(seg_ids, when=t, now=now, allow_live=allow_live)
         out.append(
             DepartureOption(
                 depart_at=t,
@@ -972,6 +1074,8 @@ def departure_curve(
                 duration_p90_s=est.duration_p90_s,
                 confidence=est.confidence,
                 saving_vs_now_s=base.duration_s - est.duration_s,
+                # الحالة تُنقل من التقدير نفسه، لا تُفترض هنا.
+                data_state=est.data_state,
             )
         )
     return out
@@ -981,11 +1085,16 @@ def estimate_on_path(
     seg_ids: list[int],
     when: datetime,
     now: datetime | None = None,
+    allow_live: bool = True,
 ) -> RouteEstimate:
     """تقدير مدة **مسار محدّد** في وقت معيّن — بلا إعادة توجيه.
 
     يُستخدم في `departure_curve` لتثبيت المقارنة على نفس الطريق. ويعيد
     نفس بنية `RouteEstimate` كي يبقى العقد واحداً بين المسارين.
+
+    **`allow_live=False` ليس تحسيناً بل شرط صدق:** قياس اللحظة لا يصف
+    وقتاً مستقبلاً. `departure_curve` تمرّر False لما يبعد عن الآن، فيُبنى
+    التقدير على ملفات التعريف وحدها ويُوسم «مقدَّر» لا «مقاس».
     """
     from zahma.predict.router import speeds_at
 
@@ -994,7 +1103,13 @@ def estimate_on_path(
     flags = calendar_flags(when)
     b = bucket_15m(when)
 
-    live_map = fetch_live_speeds_bulk(now, max_age_min=LIVE_MAX_AGE_MIN)
+    # خريطة فارغة = لا قياس حي إطلاقاً. لا نمرّر `None` لأنها تعني
+    # «استعلم لكل مقطع» — وهي أغلى وأسوأ.
+    live_map = (
+        fetch_live_speeds_bulk(now, max_age_min=LIVE_MAX_AGE_MIN)
+        if allow_live
+        else {}
+    )
     prof_map = fetch_profile_speeds_bulk(b, dtype, flags)
     class_map = fetch_class_speeds_bulk(b, dtype, flags)
     ratio_map = fetch_class_ratios_bulk(b, dtype, flags)
@@ -1012,7 +1127,8 @@ def estimate_on_path(
     if not segs:
         return RouteEstimate(
             duration_s=0.0, duration_p90_s=0.0, confidence=0.0,
-            routable=False, warnings=["لا مقاطع في المسار المحدّد"],
+            routable=False, data_state="unknown",
+            warnings=["لا مقاطع في المسار المحدّد"],
         )
 
     estimates = [

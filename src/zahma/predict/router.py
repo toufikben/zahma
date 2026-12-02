@@ -550,13 +550,21 @@ def _edge_len(a: int, b: int) -> float:
 # ============================================================
 
 def speeds_at(
-    when: datetime | None = None, now: datetime | None = None
+    when: datetime | None = None,
+    now: datetime | None = None,
+    allow_live: bool | None = None,
 ) -> dict[int, float]:
     """سرعة كل مقطع في وقت معيّن — حي ← ملف تعريف ← حر.
 
     استعلامان فقط. الاستعلام الواحد لكل مقطع كان يعني 294 ألف استعلام.
+
+    **`allow_live` ليس ترفاً:** السرعة الحيّة تصف اللحظة. استعمالها في
+    توجيه رحلة تخرج بعد ساعتين كان يجعل المسار المُختار مسارَ اللحظة،
+    لا مسار ذلك الوقت. الافتراضي (`None`) يحسبه من الفرق الزمني، فيبقى
+    السلوك صحيحاً لمن ينادي بلا تفكير.
     """
     from zahma.predict.engine import (
+        LIVE_APPLIES_WITHIN_MIN,
         bucket_15m,
         calendar_flags,
         day_type_of,
@@ -570,7 +578,10 @@ def speeds_at(
     flags = calendar_flags(when)
     b = bucket_15m(when)
 
-    live = fetch_live_speeds_bulk(now, max_age_min=10)
+    if allow_live is None:
+        allow_live = abs((when - now).total_seconds()) <= LIVE_APPLIES_WITHIN_MIN * 60
+
+    live = fetch_live_speeds_bulk(now, max_age_min=10) if allow_live else {}
     prof = fetch_profile_speeds_bulk(b, dtype, flags)
 
     # نبدأ من السرعة الحرة (مصفوفة numpy)، ثم نطبّق التخصيصات متجهياً.
