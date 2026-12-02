@@ -1,0 +1,28 @@
+{
+  "name": "زحمة — متى أخرج وبأي طريق؟",
+  "short_name": "زحمة",
+  "description": "قرار الخروج المبني على نمط أسبوعي مقيس. لا يدّعي حالة طريق آنية.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1b2a",
+  "theme_color": "#0d1b2a",
+  "categories": ["navigation", "travel", "utilities"],
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

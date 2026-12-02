@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1b2a" />
+  <title>زحمة — متى أخرج وبأي طريق؟</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <style>
+    :root {
+      --bg: #0d1b2a;
+      --surface: #152a3f;
+      --surface-2: #1c3650;
+      --line: #274763;
+      --text: #eaf1f8;
+      --text-dim: #9db2c6;
+      --accent: #34c1a1;
+      --accent-2: #2a9d8f;
+      --warn: #e8a33d;
+      --danger: #e05c5c;
+      --ok: #34c1a1;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Noto Naskh Arabic", "Cairo", system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+    }
+
+    body {
+      padding-bottom: env(safe-area-inset-bottom);
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    header {
+      padding: 18px 16px 10px;
+      border-bottom: 1px solid var(--line);
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      z-index: 10;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      letter-spacing: -0.02em;
+    }
+
+    .tagline {
+      color: var(--text-dim);
+      font-size: 0.85rem;
+      margin-top: 2px;
+    }
+
+    main { padding: 16px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-dim);
+    }
+
+    label { display: block; font-size: 0.85rem; color: var(--text-dim); margin-bottom: 4px; }
+
+    select, input[type="time"], input[type="number"] {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 1rem;
+      font-family: inherit;
+    }
+
+    .row { display: flex; gap: 10px; }
+    .row > * { flex: 1; }
+
+    .field { margin-bottom: 12px; }
+
+    button {
+      width: 100%;
+      background: var(--accent);
+      color: #04231d;
+      border: 0;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    button:active { transform: scale(0.99); }
+    button:disabled { background: var(--line); color: var(--text-dim); cursor: default; }
+    button.ghost {
+      background: transparent;
+      color: var(--text-dim);
+      border: 1px solid var(--line);
+      font-weight: 500;
+      font-size: 0.9rem;
+      padding: 10px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border: 1px solid;
+    }
+
+    .badge.measured { color: var(--ok); border-color: var(--ok); background: rgba(52,193,161,0.12); }
+    .badge.estimated { color: var(--warn); border-color: var(--warn); background: rgba(232,163,61,0.12); }
+    .badge.unknown { color: var(--danger); border-color: var(--danger); background: rgba(224,92,92,0.12); }
+
+    .big {
+      font-size: 2.6rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+
+    .muted { color: var(--text-dim); font-size: 0.85rem; }
+    .mono { font-variant-numeric: tabular-nums; }
+
+    .curve { margin-top: 8px; }
+
+    .curve-row {
+      display: grid;
+      grid-template-columns: 52px 1fr 58px;
+      gap: 8px;
+      align-items: center;
+      padding: 6px 0;
+      font-size: 0.9rem;
+      border-bottom: 1px solid rgba(39,71,99,0.5);
+    }
+
+    .curve-row:last-child { border-bottom: 0; }
+
+    .bar-wrap { background: var(--surface-2); border-radius: 6px; height: 16px; overflow: hidden; }
+    .bar { height: 100%; background: var(--accent-2); border-radius: 6px; }
+    .curve-row.best .bar { background: var(--accent); }
+    .curve-row.best { font-weight: 700; }
+
+    .notice {
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 0.85rem;
+      margin-bottom: 14px;
+      border: 1px solid;
+    }
+
+    .notice.info { border-color: var(--line); background: var(--surface-2); color: var(--text-dim); }
+    .notice.warn { border-color: var(--warn); background: rgba(232,163,61,0.10); color: #f0c37f; }
+    .notice.error { border-color: var(--danger); background: rgba(224,92,92,0.10); color: #f0a0a0; }
+
+    .hidden { display: none !important; }
+
+    /* اقتراحات البحث — لا تدفع التخطيط، تعوم فوقه */
+    .suggest {
+      position: relative;
+      margin-top: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .suggest button {
+      display: block;
+      width: 100%;
+      text-align: right;
+      background: transparent;
+      color: var(--text);
+      border: 0;
+      border-bottom: 1px solid rgba(39, 71, 99, 0.5);
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .suggest button:last-child { border-bottom: 0; }
+    .suggest button:hover { background: var(--surface); }
+    .suggest .why { color: var(--text-dim); font-size: 0.75rem; }
+
+    input[type="search"] {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 1rem;
+      font-family: inherit;
+      margin-bottom: 6px;
+    }
+
+    .basis-line {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      color: var(--text-dim);
+      font-size: 0.78rem;
+      line-height: 1.7;
+    }
+
+    /* شريط تغطية المنحنى: أين ينتهي ما نعرفه */
+    .curve-row .row-state {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-inline-start: 4px;
+      vertical-align: middle;
+    }
+    .row-state.measured { background: var(--ok); }
+    .row-state.estimated { background: var(--warn); }
+    .row-state.unknown { background: var(--danger); }
+
+    footer {
+      padding: 20px 16px 40px;
+      color: var(--text-dim);
+      font-size: 0.78rem;
+      text-align: center;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>زحمة</h1>
+    <div class="tagline">متى أخرج، وبأي طريق؟</div>
+  </header>
+
+  <main>
+    <!-- تنبيه الصدق — دائم، لا يُخفى -->
+    <div class="notice info" id="honesty">
+      هذا التطبيق يقدّر من <strong>نمط أسبوعي مقيس</strong>، لا من حالة الطريق الآن.
+      كل رقم يظهر مع تصنيفه: <strong>مقاس</strong> أو <strong>مقدَّر</strong> أو <strong>مجهول</strong>.
+    </div>
+
+    <section class="card">
+      <h2>الرحلة</h2>
+
+      <div class="field">
+        <label for="from">من — أو اكتب مكاناً</label>
+        <input type="search" id="from-q" placeholder="ابحث عن مكان… (مثال: خميس مليانة)" autocomplete="off" />
+        <div class="suggest hidden" id="from-sug"></div>
+        <select id="from"></select>
+      </div>
+
+      <div class="field">
+        <label for="to">إلى — أو اكتب مكاناً</label>
+        <input type="search" id="to-q" placeholder="ابحث عن مكان…" autocomplete="off" />
+        <div class="suggest hidden" id="to-sug"></div>
+        <select id="to"></select>
+      </div>
+
+      <div class="row field">
+        <div>
+          <label for="at">وقت الخروج</label>
+          <input type="time" id="at" />
+        </div>
+        <div>
+          <label for="horizon">أفق (دقيقة)</label>
+          <input type="number" id="horizon" value="180" min="0" max="360" step="15" />
+        </div>
+      </div>
+
+      <button id="go">احسب القرار</button>
+    </section>
+
+    <div id="status" class="notice error hidden"></div>
+
+    <section class="card hidden" id="result">
+      <h2>القرار</h2>
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+        <div>
+          <div class="big mono" id="dur">—</div>
+          <div class="muted">دقيقة <span id="p90"></span></div>
+        </div>
+        <div style="text-align:left;">
+          <span class="badge" id="state-badge">—</span>
+          <div class="muted mono" id="conf" style="margin-top:6px;"></div>
+        </div>
+      </div>
+      <div class="muted" id="state-note" style="margin-top:10px;"></div>
+      <!-- سطر الصدق الثابت — لا يُخفى ولا يُختصر -->
+      <div class="basis-line" id="basis">
+        الأساس: نمط أسبوعي نموذجي — لا حالة الطريق الآن.
+      </div>
+    </section>
+
+    <section class="card hidden" id="curve-card">
+      <h2>متى تخرج؟</h2>
+      <div class="muted" id="curve-note" style="margin-bottom:8px;"></div>
+      <div class="curve" id="curve"></div>
+      <div class="basis-line">
+        الفروق بين الأوقات محسوبة على <strong>نفس المسار</strong>، من النمط لا من قياس حيّ.
+      </div>
+    </section>
+
+    <button class="ghost hidden" id="again">رحلة أخرى</button>
+  </main>
+
+  <footer>
+    البيانات من OpenStreetMap (ODbL).<br />
+    لا نجمع موقعك ولا نحفظ رحلاتك.
+  </footer>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    let PLACES = [];
+
+    // **النقاط المختارة من البحث — لا تُرسَل لأي طرف ثالث.**
+    // البحث يجري في خدماتنا على شبكتنا. هذا ما يجعل «ابحث عن مكان»
+    // ممكناً بلا خدمة جغرافية مدفوعة وبلا كشف موقع المستخدم.
+    let PICKED = { from: null, to: null };
+
+    function money(n) { return Number(n).toFixed(1); }
+
+    function setStatus(kind, html) {
+      const el = $('status');
+      if (!kind) { el.classList.add('hidden'); return; }
+      el.className = 'notice ' + kind;
+      el.innerHTML = html;
+      el.classList.remove('hidden');
+    }
+
+    function localTimeValue() {
+      const now = new Date();
+      // Africa/Algiers = UTC+1 بلا توقيت صيفي
+      const d = new Date(now.getTime() + 60 * 60 * 1000);
+      return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+    }
+
+    function todayAlgiersIso(hhmm) {
+      const now = new Date();
+      const d = new Date(now.getTime() + 60 * 60 * 1000);
+      const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, day = d.getUTCDate();
+      const [h, mi] = hhmm.split(':').map(Number);
+      // نبني التوقيت المحلي ثم نطرح ساعة للوصول إلى UTC
+      const utcMs = Date.UTC(y, m - 1, day, h, mi) - 60 * 60 * 1000;
+      return new Date(utcMs).toISOString();
+    }
+
+    async function loadPlaces() {
+      try {
+        const r = await fetch('/api/places');
+        const j = await r.json();
+        PLACES = j.places || [];
+      } catch (e) {
+        PLACES = [];
+      }
+
+      const from = $('from'), to = $('to');
+      from.innerHTML = ''; to.innerHTML = '';
+      PLACES.forEach((p, i) => {
+        const o1 = document.createElement('option'); o1.value = i; o1.textContent = p.label; from.appendChild(o1);
+        const o2 = document.createElement('option'); o2.value = i; o2.textContent = p.label; to.appendChild(o2);
+      });
+      // افتراضي: خميس مليانة ← الجزائر العاصمة
+      if (PLACES.length >= 2) { from.value = 0; to.value = PLACES.length - 1; }
+    }
+
+    let searchTimers = {};
+
+    async function doSearch(which, q) {
+      const box = $(which + '-sug');
+      if (!q || q.trim().length < 2) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      try {
+        const r = await fetch('/api/search?q=' + encodeURIComponent(q) + '&limit=6');
+        const j = await r.json();
+        if (!j.places || !j.places.length) {
+          box.innerHTML = '<button disabled style="cursor:default">' +
+            '<span class="why">لا نتائج في شبكتنا — لا نقترح أماكن خارجها.</span></button>';
+          box.classList.remove('hidden');
+          return;
+        }
+        box.innerHTML = '';
+        j.places.forEach((p) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.innerHTML = p.label +
+            '<br /><span class="why">' +
+            (p.road_class || 'طريق') + ' · ' +
+            (p.area === 'core' ? 'العاصمة' : p.area === 'pilot' ? 'المحور' : 'خارج التغطية') +
+            '</span>';
+          b.addEventListener('click', () => {
+            PICKED[which] = { label: p.label, lat: p.lat, lon: p.lon };
+            $(which).value = '';
+            $(which + '-q').value = p.label;
+            box.classList.add('hidden');
+            box.innerHTML = '';
+          });
+          box.appendChild(b);
+        });
+        box.classList.remove('hidden');
+      } catch (e) {
+        box.classList.add('hidden');
+      }
+    }
+
+    ['from', 'to'].forEach((which) => {
+      const input = $(which + '-q');
+      input.addEventListener('input', () => {
+        // كتابة يدوية تُلغي الاختيار السابق — وإلا أرسلنا نقطة غير المكتوبة.
+        PICKED[which] = null;
+        clearTimeout(searchTimers[which]);
+        searchTimers[which] = setTimeout(() => doSearch(which, input.value), 260);
+      });
+    });
+
+    function selectedPoint(selId) {
+      // البحث المختار يتقدّم على القائمة — لأن المستخدم اختاره صراحةً.
+      const picked = PICKED[selId];
+      if (picked) return picked;
+      const i = Number($(selId).value);
+      return PLACES[i] || null;
+    }
+
+    async function run() {
+      const a = selectedPoint('from'), b = selectedPoint('to');
+      if (!a || !b) { setStatus('error', 'اختر نقطة انطلاق ووجهة.'); return; }
+      if (a.label === b.label) { setStatus('error', 'الانطلاق والوجهة متطابقان.'); return; }
+
+      $('go').disabled = true;
+      $('go').textContent = '...جارٍ الحساب';
+      setStatus(null);
+
+      const at = todayAlgiersIso($('at').value || localTimeValue());
+      const horizon = Number($('horizon').value) || 180;
+
+      try {
+        const [estRes, depRes] = await Promise.all([
+          fetch('/api/estimate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              origin: { lat: a.lat, lon: a.lon },
+              destination: { lat: b.lat, lon: b.lon },
+              at: at,
+            }),
+          }),
+          fetch('/api/departure', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              origin: { lat: a.lat, lon: a.lon },
+              destination: { lat: b.lat, lon: b.lon },
+              at: at, horizon_min: horizon, step_min: 15,
+            }),
+          }),
+        ]);
+
+        const est = await estRes.json();
+        const dep = await depRes.json();
+
+        if (!estRes.ok) {
+          setStatus('error', (est.detail && est.detail.message) || 'تعذّر الحساب.');
+          return;
+        }
+
+        if (!est.routable) {
+          setStatus('warn',
+            '<strong>لا نعرف هذه الرحلة.</strong><br />' +
+            (est.warnings || []).join('<br />'));
+          $('result').classList.add('hidden');
+          $('curve-card').classList.add('hidden');
+          return;
+        }
+
+        $('result').classList.remove('hidden');
+        $('dur').textContent = money(est.duration_min);
+        $('p90').textContent = '· قد تصل إلى ' + money(est.duration_p90_min);
+        const badge = $('state-badge');
+        badge.textContent = est.data_state_label;
+        badge.className = 'badge ' + est.data_state;
+        $('conf').textContent = 'ثقة ' + est.confidence.toFixed(2) +
+          ' · مقاس ' + Math.round(est.live_share * 100) + '%';
+        $('state-note').textContent = est.warnings && est.warnings.length
+          ? est.warnings.join(' · ')
+          : 'المسار على ' + est.segments_n + ' مقطعاً من شبكتنا.';
+
+        // **تحذير التغطية — لا يُخفى في نص صغير.**
+        // رحلة طرفها خارج الشبكة تُرسم كأنها من داخلها إن لم نقل ذلك صراحةً.
+        const areaNote = [];
+        if (est.origin_area === 'outside') areaNote.push('نقطة الانطلاق خارج تغطيتنا');
+        if (est.destination_area === 'outside') areaNote.push('الوجهة خارج تغطيتنا');
+        if (areaNote.length) {
+          setStatus('warn', '<strong>' + areaNote.join(' و') +
+            '.</strong> الأرقام أدناه لما نعرفه من الشبكة فقط.');
+        }
+
+        // منحنى الخروج
+        if (dep.routable && dep.options && dep.options.length > 1) {
+          $('curve-card').classList.remove('hidden');
+          const durs = dep.options.map(o => o.duration_min);
+          const min = Math.min(...durs), max = Math.max(...durs);
+          const span = Math.max(1, max - min);
+          const bestKey = dep.best ? dep.best.depart_at : null;
+
+          $('curve-note').textContent = dep.best
+            ? 'الأفضل: اخرج ' + dep.best.depart_at.slice(11, 16) + ' — توفير ' + money(dep.best.saving_vs_now_min) + ' دقيقة'
+            : 'لا نافذة بثقة كافية.';
+
+          // **المنحنى يعرض حالة كل نقطة، لا حالة واحدة للكل.** نقطة قريبة
+          // قد تكون مقاسة وأخرى بعد ساعتين مقدَّرة — إخفاء الفرق تضليل.
+          $('curve').innerHTML = dep.options.map(o => {
+            const w = 12 + 88 * (o.duration_min - min) / span;
+            const isBest = o.depart_at === bestKey;
+            const st = o.data_state || 'estimated';
+            const stLabel = st === 'measured' ? 'مقاس' : st === 'unknown' ? 'مجهول' : 'مقدَّر';
+            return '<div class="curve-row' + (isBest ? ' best' : '') + '">' +
+              '<span class="mono">' + o.depart_at.slice(11, 16) +
+              '<span class="row-state ' + st + '" title="' + stLabel + '"></span></span>' +
+              '<span class="bar-wrap"><span class="bar" style="width:' + w.toFixed(1) + '%"></span></span>' +
+              '<span class="mono" style="text-align:left">' + money(o.duration_min) + '</span>' +
+              '</div>';
+          }).join('');
+        } else {
+          $('curve-card').classList.add('hidden');
+        }
+
+        $('again').classList.remove('hidden');
+      } catch (e) {
+        setStatus('error', 'تعذّر الاتصال بالخدمة: ' + e.message);
+      } finally {
+        $('go').disabled = false;
+        $('go').textContent = 'احسب القرار';
+      }
+    }
+
+    $('go').addEventListener('click', run);
+    $('again').addEventListener('click', () => {
+      $('result').classList.add('hidden');
+      $('curve-card').classList.add('hidden');
+      $('again').classList.add('hidden');
+      setStatus(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    $('at').value = localTimeValue();
+    loadPlaces();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/static/sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="زحمة">
+  <rect width="512" height="512" rx="96" fill="#0d1b2a"/>
+  <!-- ثلاثة أشرطة: ازدحام يتفرّق. الرمز نفسه يحمل الفكرة: طريقان، أحدهما أسرع. -->
+  <g stroke-linecap="round" fill="none">
+    <path d="M150 380 L150 132" stroke="#274763" stroke-width="34"/>
+    <path d="M256 380 L256 132" stroke="#274763" stroke-width="34"/>
+    <path d="M362 380 L362 132" stroke="#274763" stroke-width="34"/>
+    <path d="M150 380 L150 232" stroke="#e8a33d" stroke-width="34"/>
+    <path d="M256 380 L256 196" stroke="#34c1a1" stroke-width="34"/>
+    <path d="M362 380 L362 292" stroke="#e05c5c" stroke-width="34"/>
+  </g>
+  <circle cx="256" cy="150" r="26" fill="#34c1a1"/>
+</svg>

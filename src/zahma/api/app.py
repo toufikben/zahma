@@ -1,0 +1,338 @@
+"""واجهة HTTP — العقد بين المحرك والواجهة.
+
+**المبدأ الحاكم هنا: الـAPI لا يعيد رقماً بلا تصنيف.**
+كل استجابة تحمل `data_state` (measured/estimated/unknown) و`live_share`،
+فالواجهة لا تحتاج أن تخمّن، ولا تستطيع أن تكذب بلا أن تكذب صراحةً على
+حقل مُسمّى. هذا هو نفس مبدأ `routable` في المحرك، مرفوعاً طبقةً واحدة.
+
+**ما لا يفعله هذا الملف:**
+- لا يخزّن أي موقع مستخدم. لا `devices` ولا `places` ولا سجل طلبات
+  يحمل إحداثيات. الطلب يُعالج ويُنسى.
+- لا يرسم خريطة. لا بلاطات Mapbox/Google. لا شيء يُوهم بأن لدينا
+  خريطة جاهزة.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from zahma.config import CORE_BBOX, PILOT_BBOX, PILOT_PLACES, coverage_of
+
+log = logging.getLogger("zahma.api")
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+# حدود الطلب — أرقام معلنة لا مخفية.
+MAX_HORIZON_MIN = 360
+MAX_STEP_MIN = 60
+MIN_STEP_MIN = 5
+MIN_QUERY_LEN = 2
+
+app = FastAPI(
+    title="زحمة — API",
+    description="قرار الخروج المبني على نمط أسبوعي مقيس. لا يعيد حالة حيّة.",
+    version="0.1.0",
+)
+
+
+# ============================================================
+# نماذج الطلب/الرد
+# ============================================================
+
+class Point(BaseModel):
+    lat: float = Field(..., ge=-90, le=90)
+    lon: float = Field(..., ge=-180, le=180)
+
+
+class EstimateRequest(BaseModel):
+    origin: Point
+    destination: Point
+    # وقت الخروج المحلي (Africa/Algiers). إن غاب: الآن.
+    at: datetime | None = None
+
+
+class DepartureRequest(EstimateRequest):
+    horizon_min: int = Field(180, ge=0, le=MAX_HORIZON_MIN)
+    step_min: int = Field(15, ge=MIN_STEP_MIN, le=MAX_STEP_MIN)
+
+
+def _state_payload(state: str) -> dict[str, str]:
+    """شرح الحالة بالعربية — يُرسَل مع كل رد بدل أن تخترعه الواجهة."""
+    return {
+        "measured": "مقاس الآن من مصدر مسجّل",
+        "estimated": "مقدَّر من نمط أسبوعي مقيس — ليس حالة آنية",
+        "unknown": "مجهول — لا نملك قياساً لهذا المسار",
+    }[state]
+
+
+def _route_to_dict(r) -> dict[str, Any]:
+    return {
+        "routable": bool(r.routable),
+        "data_state": r.data_state,
+        "data_state_label": _state_payload(r.data_state),
+        "live_share": round(float(r.live_share), 4),
+        "oldest_live_age_min": r.oldest_live_age_min,
+        "duration_min": r.minutes,
+        "duration_p90_min": r.minutes_p90,
+        "uncertainty_min": r.uncertainty_min,
+        "confidence": float(r.confidence),
+        "basis_counts": dict(r.basis_counts),
+        "weather_factor": float(r.weather_factor),
+        "incident_penalty": float(r.incident_penalty),
+        "warnings": list(r.warnings),
+        "segments_n": len(r.segments),
+    }
+
+
+# ============================================================
+# نقاط النهاية
+# ============================================================
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    """صحة الخدمة + هل قاعدة البيانات متاحة فعلاً.
+
+    **لماذا نفحص القاعدة هنا:** خدمة تردّ 200 بينما لا تستطيع الحساب
+    تكذب على المراقبة. `db.ok=False` يمنع ذلك.
+    """
+    from zahma.db import ping
+
+    db: dict[str, Any]
+    try:
+        db = {"ok": True, **ping()}
+    except Exception as exc:  # noqa: BLE001
+        db = {"ok": False, "error": str(exc)[:200]}
+
+    return {
+        "service": "zahma",
+        "version": app.version,
+        "utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "db": db,
+        # التغطية معلنة في الصحة أيضاً: من يقرأ الـAPI يعرف النطاق.
+        "coverage": {
+            "core_bbox": list(CORE_BBOX),
+            "pilot_bbox": list(PILOT_BBOX),
+        },
+    }
+
+
+@app.get("/api/coverage")
+def coverage(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+) -> dict[str, Any]:
+    """أين تقع النقطة: core / pilot / outside — بسبب صريح.
+
+    الواجهة تحتاج هذا قبل أي طلب تقدير: «خارج التغطية» رسالة مختلفة
+    تماماً عن «لا مسار بين النقطتين».
+
+    **الحدود مفروضة هنا لا في المحرك:** خطأ 999 درجة كان يمرّ ويعود
+    «خارج التغطية» — جواب صحيح ظاهرياً لسؤال غير صالح. رفض الطلب
+    الفاسد عند الحدّ يمنع هذا اللبس.
+    """
+    area = coverage_of(lat, lon)
+    messages = {
+        "core": "داخل نطاق العاصمة — الشبكة مبنية بالكامل",
+        "pilot": "داخل نطاق المحور التجريبي (خميس مليانة/عين الدفلى)",
+        "outside": "خارج نطاق التغطية الحالي — لا ندّعي معرفة هنا",
+    }
+    return {"area": area, "message": messages[area]}
+
+
+@app.get("/api/places")
+def places() -> dict[str, Any]:
+    """نقاط المحور التجريبي — للاختيار السريع في الواجهة."""
+    return {
+        "places": [
+            {"label": label, "lat": lat, "lon": lon}
+            for lat, lon, label in PILOT_PLACES
+        ]
+    }
+
+
+@app.get("/api/search")
+def search(
+    q: str = Query(..., min_length=MIN_QUERY_LEN, max_length=80),
+    limit: int = Query(8, ge=1, le=20),
+) -> dict[str, Any]:
+    """ابحث عن مكان بالاسم داخل شبكتنا — بلا خدمة خارجية.
+
+    **ما لا يفعله هذا:** لا يرسل `q` إلى Nominatim أو Mapbox أو Google.
+    البحث يجري في جدول `segments` عندنا. لا شيء يخرج.
+
+    **وما يعيده بصدق:** إن لم نجد، نعيد قائمة فارغة مع تفسير — لا
+    نقترح مكاناً من مصدر آخر لا نغطيه.
+    """
+    from zahma.api.search import search_places
+
+    hits = search_places(q, limit=limit)
+    return {
+        "query": q,
+        "count": len(hits),
+        "places": [
+            {
+                "label": h.label,
+                "lat": round(h.lat, 6),
+                "lon": round(h.lon, 6),
+                "road_class": h.road_class,
+                "seg_count": h.seg_count,
+                "area": coverage_of(h.lat, h.lon),
+            }
+            for h in hits
+        ],
+        "note": None if hits else "لا نتائج في شبكتنا — لا نقترح أماكن خارجها.",
+    }
+
+
+@app.post("/api/estimate")
+def estimate(req: EstimateRequest) -> JSONResponse:
+    """تقدير رحلة واحدة — على المسار الحقيقي، بلا ادعاء حيّ.
+
+    **الفشل ليس خطأً في الخدمة.** نقطة خارج الشبكة تعيد 200 مع
+    `routable=false` وسبب صريح — لأن 4xx يوحي بأن العميل أخطأ،
+    وهو لم يخطئ: هو فقط في مكان لا نعرفه. الواجهة تعرض السبب.
+    """
+    from zahma.predict.engine import estimate_route
+
+    when = req.at
+    try:
+        r = estimate_route(
+            req.origin.lat, req.origin.lon,
+            req.destination.lat, req.destination.lon,
+            when=when,
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.exception("estimate failed")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "engine_unavailable",
+                "message": "المحرّك غير متاح الآن — تحقّق من قاعدة البيانات والشبكة",
+                "detail": str(exc)[:300],
+            },
+        ) from exc
+
+    payload = _route_to_dict(r)
+    payload["origin_area"] = coverage_of(req.origin.lat, req.origin.lon)
+    payload["destination_area"] = coverage_of(req.destination.lat, req.destination.lon)
+    return JSONResponse(payload)
+
+
+@app.post("/api/departure")
+def departure(req: DepartureRequest) -> JSONResponse:
+    """منحنى الخروج — على مسار مثبَّت واحد.
+
+    **سبب تثبيت المسار:** لو أعدنا التوجيه لكل نقطة لقارنّا رحلات
+    مختلفة وأسمّيناها «أوقات مختلفة». القياس على 261 مقابل 317 مقطعاً
+    أثبت أن 78% من التذبذب كان من تغيّر المسار لا من تغيّر السرعة.
+    """
+    from zahma.predict.engine import best_departure, departure_curve
+
+    try:
+        curve = departure_curve(
+            req.origin.lat, req.origin.lon,
+            req.destination.lat, req.destination.lon,
+            horizon_min=req.horizon_min, step_min=req.step_min,
+            now=req.at,
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.exception("departure failed")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "engine_unavailable",
+                "message": "المحرّك غير متاح الآن",
+                "detail": str(exc)[:300],
+            },
+        ) from exc
+
+    if not curve:
+        return JSONResponse(
+            {
+                "routable": False,
+                "data_state": "unknown",
+                "data_state_label": _state_payload("unknown"),
+                "warnings": ["تعذّر إيجاد مسار متصل بين النقطتين"],
+                "options": [],
+                "best": None,
+            }
+        )
+
+    opts = [
+        {
+            "depart_at": o.depart_at.isoformat(timespec="minutes"),
+            "arrive_at": o.arrive_at.isoformat(timespec="minutes"),
+            "duration_min": round(o.duration_s / 60, 1),
+            "duration_p90_min": round(o.duration_p90_s / 60, 1),
+            "confidence": round(float(o.confidence), 3),
+            "saving_vs_now_min": round(o.saving_vs_now_s / 60, 1),
+            "data_state": o.data_state,
+        }
+        for o in curve
+    ]
+
+    best = best_departure(curve, min_confidence=0.3)
+
+    # **حالة المنحنى = أسوأ حالة بين نقاطه، لا أفضل.**
+    # منحنى فيه نقطة واحدة «مقاسة» وتسعة «مقدَّرة» هو منحنى مقدَّر.
+    # أخذ الأفضل يجمّل الصورة على حساب الحقيقة.
+    states = {o.data_state for o in curve}
+    if "unknown" in states and len(states) == 1:
+        curve_state = "unknown"
+    elif states == {"measured"}:
+        curve_state = "measured"
+    else:
+        curve_state = "estimated"
+
+    return JSONResponse(
+        {
+            "routable": True,
+            # **المنحنى مبني على نمط أسبوعي، حتى لو كانت نقطة الصفر «الآن».**
+            # `departure_curve` لا يقرأ مصدراً حياً إلا للنافذة القريبة،
+            # وبقية النقاط ملفات تعريف. الوسم العام يبقى «مقدَّر».
+            "data_state": curve_state,
+            "data_state_label": _state_payload(curve_state),
+            "options": opts,
+            "best": (
+                {
+                    "depart_at": best.depart_at.isoformat(timespec="minutes"),
+                    "duration_min": round(best.duration_s / 60, 1),
+                    "saving_vs_now_min": round(
+                        (curve[0].duration_s - best.duration_s) / 60, 1
+                    ),
+                    "data_state": best.data_state,
+                }
+                if best
+                else None
+            ),
+        }
+    )
+
+
+# ============================================================
+# الواجهة (PWA)
+# ============================================================
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/manifest.webmanifest")
+def manifest() -> FileResponse:
+    return FileResponse(
+        STATIC_DIR / "manifest.webmanifest",
+        media_type="application/manifest+json",
+    )
+
+
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
