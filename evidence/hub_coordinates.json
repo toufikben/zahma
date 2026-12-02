@@ -1,0 +1,368 @@
+{
+  "_note": "إحداثيات كل محور كما أعادها Nominatim/OSM. المرجع الوحيد لأن الإحداثيات اليدوية القديمة كانت بدقة ~1 كم وأوقعت نقطتين في البحر.",
+  "_endpoint": "https://nominatim.openstreetmap.org/search",
+  "_user_agent": "zahma-hub-verify/0.1 (coordinate audit)",
+  "_verified_at_utc": "2026-12-02T20:53:25Z",
+  "hubs": {
+    "وسط العاصمة - ساحة أودان": {
+      "current": {
+        "lat": 36.7705,
+        "lon": 3.0589
+      },
+      "query": "Place des Martyrs, Alger, Algeria",
+      "lat": 36.785779,
+      "lon": 3.06237,
+      "display_name": "Place des Martyrs ساحة الشهداء, شارع باب الوادي, القصبة السفلى, ساحة الشهداء, القصبة Casbah ⵝⴰⵇⵚⴻⴲⵝ, القصبة, Daïra Bab El Oued, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 1.729
+    },
+    "باب الزوار": {
+      "current": {
+        "lat": 36.7167,
+        "lon": 3.1833
+      },
+      "query": "Bab Ezzouar, Alger, Algeria",
+      "lat": 36.7220068,
+      "lon": 3.1856291,
+      "display_name": "Bab Ezzouar ⴱⴰⴱ ⵣⵡⴰⵔ باب الزوار, Dar el-Beïda, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.626
+    },
+    "الحراش": {
+      "current": {
+        "lat": 36.72,
+        "lon": 3.14
+      },
+      "query": "El Harrach, Alger, Algeria",
+      "lat": 36.7207974,
+      "lon": 3.1373893,
+      "display_name": "El Harrach ⵍⵃⴻⵔⵔⴰⵛ الحراش, El Harrach, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.249
+    },
+    "بئر مراد رايس": {
+      "current": {
+        "lat": 36.75,
+        "lon": 3.05
+      },
+      "query": "Bir Mourad Rais, Alger, Algeria",
+      "lat": 36.7393938,
+      "lon": 3.0500748,
+      "display_name": "Bir Mourad Raïs ⴱⵉⵔ ⵎⵓⵔⴰⴷ ⵔⴰⵢⵙ بئر مراد رايس, Bir Mourad Raïs, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 1.181
+    },
+    "حسين داي": {
+      "current": {
+        "lat": 36.74,
+        "lon": 3.1
+      },
+      "query": "Hussein Dey, Alger, Algeria",
+      "lat": 36.7427697,
+      "lon": 3.0942689,
+      "display_name": "Hussein Dey ⵃⵓⵙⵉⵏ ⴷⴻⵢ حسين داي, Hussein Dey, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.597
+    },
+    "باب الوادي": {
+      "current": {
+        "lat": 36.79,
+        "lon": 3.05
+      },
+      "query": "Bab El Oued, Alger, Algeria",
+      "lat": 36.7907677,
+      "lon": 3.0530812,
+      "display_name": "Bab El Oued ⴱⴰⴱ ⵍⵡⴻⴷ باب الوادي, Beau Fraisier, Daïra Bab El Oued, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.288
+    },
+    "القبة": {
+      "current": {
+        "lat": 36.79,
+        "lon": 3.07
+      },
+      "query": "Kouba, Alger, Algeria",
+      "lat": 36.7323557,
+      "lon": 3.0874783,
+      "display_name": "Kouba ⵍⵇⵓⴱⴱⴰ القبة, Hussein Dey, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 6.604
+    },
+    "بوروبة": {
+      "current": {
+        "lat": 36.79,
+        "lon": 3.11
+      },
+      "error": "لا نتيجة"
+    },
+    "برج الكيفان": {
+      "current": {
+        "lat": 36.75,
+        "lon": 3.2
+      },
+      "query": "Bordj El Kiffan, Alger, Algeria",
+      "lat": 36.747273,
+      "lon": 3.1908953,
+      "display_name": "Bordj El Kiffan ⵓⵣⵎⵉⵔ ⵏ ⴰⵎⴰⵏ برج الكيفان, Dar el-Beïda, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.867
+    },
+    "الدار البيضاء": {
+      "current": {
+        "lat": 36.73,
+        "lon": 3.21
+      },
+      "query": "Dar El Beida, Alger, Algeria",
+      "lat": 36.7149768,
+      "lon": 3.2094611,
+      "display_name": "Dar El Beïda ⴷⴰⵔ ⵍⴱⴻⵢⴷⴰ الدار البيضاء, Dar el-Beïda, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 1.673
+    },
+    "عين النعجة": {
+      "current": {
+        "lat": 36.77,
+        "lon": 3.2
+      },
+      "query": "Ain Naadja, Alger, Algeria",
+      "lat": 36.7024722,
+      "lon": 3.0801951,
+      "display_name": "Djasr Kasentina ⴵⵙⴻⵔ ⴽⵙⴻⵏⵟⵉⵏⴰ جسر قسنطينة, Bir Mourad Raïs, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 13.062
+    },
+    "الرويبة": {
+      "current": {
+        "lat": 36.73,
+        "lon": 3.28
+      },
+      "query": "Rouiba, Alger, Algeria",
+      "lat": 36.7364237,
+      "lon": 3.2826417,
+      "display_name": "Rouiba ⵔⵡⵉⴱⴰ الرويبة, Rouiba, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.753
+    },
+    "الرغاية": {
+      "current": {
+        "lat": 36.73,
+        "lon": 3.34
+      },
+      "error": "لا نتيجة"
+    },
+    "براقي": {
+      "current": {
+        "lat": 36.71,
+        "lon": 3.13
+      },
+      "query": "Baraki, Alger, Algeria",
+      "lat": 36.6697921,
+      "lon": 3.1001751,
+      "display_name": "Baraki  براقي, Baraki, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 5.206
+    },
+    "سيدي امحمد": {
+      "current": {
+        "lat": 36.76,
+        "lon": 3.05
+      },
+      "query": "Sidi M'Hamed, Alger, Algeria",
+      "lat": 36.7615423,
+      "lon": 3.0569382,
+      "display_name": "ⵙⵉⴷⵉ ⵎⵃⴻⵎⵎⴻⴷ سيدي امحمد, Alger ⴷⵣⴰⵢⴻⵔ الجزائر, Daïra Sidi M'Hamed, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.642
+    },
+    "الأبيار": {
+      "current": {
+        "lat": 36.77,
+        "lon": 3.03
+      },
+      "query": "El Biar, Alger, Algeria",
+      "lat": 36.7688936,
+      "lon": 3.030647,
+      "display_name": "El Biar ⵍⴻⴱⵢⴰⵔ الأبيار, Bouzaréah, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.136
+    },
+    "بئر خادم": {
+      "current": {
+        "lat": 36.71,
+        "lon": 3.03
+      },
+      "query": "Birkhadem, Alger, Algeria",
+      "lat": 36.716075,
+      "lon": 3.0497361,
+      "display_name": "Birkhadem ⴱⵉⵔ ⵅⴰⴷⴻⵎ بئر خادم, Bir Mourad Raïs, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 1.885
+    },
+    "بن عكنون": {
+      "current": {
+        "lat": 36.78,
+        "lon": 3.01
+      },
+      "query": "Ben Aknoun, Alger, Algeria",
+      "lat": 36.7565214,
+      "lon": 3.0084296,
+      "display_name": "Ben Aknoun ⴱⴻⵏ ⴰⴽⵏⵓⵏ بن عكنون, Bouzaréah, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 2.617
+    },
+    "دالي إبراهيم": {
+      "current": {
+        "lat": 36.75,
+        "lon": 2.98
+      },
+      "query": "Dely Ibrahim, Alger, Algeria",
+      "lat": 36.7516098,
+      "lon": 2.9825732,
+      "display_name": "Dély Brahim ⴷⴻⵍⵉ ⴱⵔⴰⵀⵉⵎ دالي إبراھيم, Daïra de Chéraga, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.291
+    },
+    "زرالدة": {
+      "current": {
+        "lat": 36.71,
+        "lon": 2.84
+      },
+      "query": "Zeralda, Alger, Algeria",
+      "lat": 36.7120392,
+      "lon": 2.8407894,
+      "display_name": "Zéralda, Zeralda ⵣⵉⵔⴰⵍⴷⴰ زرالدة, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.238
+    },
+    "سطاوالي": {
+      "current": {
+        "lat": 36.76,
+        "lon": 2.89
+      },
+      "query": "Staoueli, Alger, Algeria",
+      "lat": 36.7532755,
+      "lon": 2.8881822,
+      "display_name": "Staoueli ⵙⵜⴰⵡⴰⵍⵉ سطاوالي, Zeralda ⵣⵉⵔⴰⵍⴷⴰ زرالدة, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.766
+    },
+    "سيدي فرج": {
+      "current": {
+        "lat": 36.79,
+        "lon": 2.87
+      },
+      "query": "Sidi Fredj, Alger, Algeria",
+      "lat": 36.7611014,
+      "lon": 2.8442839,
+      "display_name": "Sidi Fredj ⵙⵉⴷⵉ ⴼⵔⴻⵊ سيدي فرج, Staoueli ⵙⵜⴰⵡⴰⵍⵉ سطاوالي, Zeralda ⵣⵉⵔⴰⵍⴷⴰ زرالدة, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 3.951
+    },
+    "الشراقة": {
+      "current": {
+        "lat": 36.77,
+        "lon": 2.95
+      },
+      "query": "Cheraga, Alger, Algeria",
+      "lat": 36.7669269,
+      "lon": 2.9602571,
+      "display_name": "Chéraga, Daïra de Chéraga, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.976
+    },
+    "عين البنيان": {
+      "current": {
+        "lat": 36.8,
+        "lon": 2.92
+      },
+      "query": "Ain Benian, Alger, Algeria",
+      "lat": 36.8038519,
+      "lon": 2.9215711,
+      "display_name": "Aïn Benian ⵉⵏ ⴱⴻⵏⵢⴰⵏ عين البنيان, Daïra de Chéraga, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.451
+    },
+    "جامعة هواري بومدين (USTHB)": {
+      "current": {
+        "lat": 36.713,
+        "lon": 3.165
+      },
+      "query": "USTHB, Bab Ezzouar, Alger, Algeria",
+      "lat": 36.7121849,
+      "lon": 3.1810204,
+      "display_name": "جامعة هواري بومدين للعلوم و التكنولوجيا (USTHB), BP 32, Boulevard de l'Université, Cité Smail Yefsah 2068 lgts, Cité 324 lgts, Bab Ezzouar ⴱⴰⴱ ⵣⵡⴰⵔ باب الزوار, Dar el-Beïda, الجزائر ⴷⵣⴰⵢⴻⵔ, 16111, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 1.431
+    },
+    "مطار هواري بومدين": {
+      "current": {
+        "lat": 36.691,
+        "lon": 3.215
+      },
+      "query": "Houari Boumediene Airport, Algeria",
+      "lat": 36.7014097,
+      "lon": 3.2293305,
+      "display_name": "Aéroport international d'Alger Houari Boumédiene مطار الجزائر الدولي هواري بومدين, Autoroute Est-Ouest, Oued Smar ⵡⴻⴷ ⵙⵎⴰⵔ وادي السمار, المكان الجميل, El Harrach, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 1.725
+    },
+    "ميناء الجزائر": {
+      "current": {
+        "lat": 36.78,
+        "lon": 3.07
+      },
+      "query": "Port of Algiers, Algeria",
+      "lat": 36.7636595,
+      "lon": 3.0609595,
+      "display_name": "Port d'Alger ميناء الجزائر, Didouche Mourad ديدوش مراد, Alger-Centre, Alger ⴷⵣⴰⵢⴻⵔ الجزائر, Daïra Sidi M'Hamed, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 1.99
+    },
+    "أولاد فايت": {
+      "current": {
+        "lat": 36.74,
+        "lon": 2.96
+      },
+      "query": "Ouled Fayet, Alger, Algeria",
+      "lat": 36.7355249,
+      "lon": 2.9509064,
+      "display_name": "Ouled Fayet ⵓⵍⴻⴷ ⴼⴰⵢⴻⵜ أولاد فايت, Daïra de Chéraga, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 0.952
+    },
+    "بئر توتة": {
+      "current": {
+        "lat": 36.69,
+        "lon": 3.02
+      },
+      "query": "Birtouta, Alger, Algeria",
+      "lat": 36.6449884,
+      "lon": 2.9985533,
+      "display_name": "Birtouta ⴱⴻⵔⵜⵓⵜⴰ بئر توتة, Birtouta دائرة بئر توتة, الجزائر ⴷⵣⴰⵢⴻⵔ, 16000, ⵍⵣⵣⴰⵢⴻⵔ الجزائر",
+      "offset_from_current_km": 5.363
+    },
+    "السواقي": {
+      "current": {
+        "lat": 36.73,
+        "lon": 3.15
+      },
+      "error": "لا نتيجة"
+    },
+    "خميس مليانة": {
+      "current": {
+        "lat": 36.256,
+        "lon": 2.2206
+      },
+      "error": "لا استعلام معروف لهذا الاسم"
+    },
+    "عين الدفلى": {
+      "current": {
+        "lat": 36.1587,
+        "lon": 2.0843
+      },
+      "error": "لا استعلام معروف لهذا الاسم"
+    },
+    "البليدة": {
+      "current": {
+        "lat": 36.4706,
+        "lon": 2.8275
+      },
+      "error": "لا استعلام معروف لهذا الاسم"
+    },
+    "مليانة": {
+      "current": {
+        "lat": 36.3048,
+        "lon": 2.2268
+      },
+      "error": "لا استعلام معروف لهذا الاسم"
+    },
+    "بومدفع": {
+      "current": {
+        "lat": 36.37,
+        "lon": 2.4733
+      },
+      "error": "لا استعلام معروف لهذا الاسم"
+    },
+    "العطاف": {
+      "current": {
+        "lat": 36.2244,
+        "lon": 1.6725
+      },
+      "error": "لا استعلام معروف لهذا الاسم"
+    }
+  }
+}
