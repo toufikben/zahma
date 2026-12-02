@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from zahma.config import ALGIERS_BBOX
+from zahma.config import CORE_BBOX, in_bbox
 
 
 def utcnow() -> datetime:
@@ -31,8 +31,8 @@ def ts_bucket(ts: datetime, minutes: int = 5) -> datetime:
 
 
 def in_algiers(lat: float, lon: float) -> bool:
-    s, w, n, e = ALGIERS_BBOX
-    return s <= lat <= n and w <= lon <= e
+    """داخل نطاق النواة (ولاية الجزائر). الاسم قديم ويُحفظ للتوافق."""
+    return in_bbox(lat, lon, CORE_BBOX)
 
 
 @dataclass(slots=True)
