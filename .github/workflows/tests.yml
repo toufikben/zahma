@@ -68,6 +68,11 @@ jobs:
             tests/test_quota_accounting.py \
             tests/test_drift_schedule.py \
             tests/test_forecast_never_live.py \
+            tests/test_data_state.py \
+            tests/test_api.py \
+            tests/test_coverage_bbox.py \
+            tests/test_live_source_gate.py \
+            tests/test_live_window_honesty.py \
             -v --tb=short
 
   # ---------------------------------------------------------------

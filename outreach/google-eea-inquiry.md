@@ -3,7 +3,7 @@
 **الغرض:** حسم السؤال الذي لم تجب عليه الوثائق: هل يجوز استخدام رقم
 `duration` من Routes Pro في قرار توجيهي على خريطة OSM؟
 **القناة:** https://cloud.google.com/contact (Sales) أو Google Maps Platform Support
-**الحالة:** مسودة — لم تُرسل. أُرسلت بعد تأكيدك.
+**الحالة:** أُرسلت 2026-12-01 — انظر قسم «سجل الإرسال» آخر الملف.
 
 ---
 
@@ -51,6 +51,12 @@ a breach after launch.
    remain the Customer using the Services? If not, I will not attempt to
    create a billing account with an address I cannot legitimately substantiate.
 
+To be straightforward about my situation, since it affects what you can quote me:
+I am an individual developer, pre-launch, self-funded, with no registered
+company in Algeria or elsewhere yet. If an answer to these questions requires a
+registered entity or an annual commitment, please say so plainly — that is
+useful information, not a problem. I would rather know now than after building.
+
 I am happy to sign an NDA and share architecture details. I do not have a
 Google Cloud billing account yet precisely because I want this answered first.
 A short written answer to the three points above would let me decide whether to
@@ -91,7 +97,6 @@ Zahma — traffic decisions for Algeria
 2. **القرار المشتق بموجب §3.3.2(c).** البند يمنع إنشاء محتوى مبني على محتوى
    Google. إذا قارنت رقمي `duration` حيّين لطريقين ثم قلت للمستخدم «اخرج
    الآن، خذ A1» — هل هذا «إنشاء محتوى» ممنوع؟ لا أعيد بيع البيانات ولا
-   أعرضها على خريطة ولا أدرّب نموذجاً عليها. هذا هو السؤال الحاسم.
    أعرضها على خريطة ولا أدرّب نموذجاً عليها. هذا هو السؤال الحاسم.
 
 3. **أهلية الفوترة في EEA لغير المقيم.** ما الإثبات الذي تقبلونه لعنوان

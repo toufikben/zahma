@@ -92,7 +92,7 @@ jobs:
           s = stats()
           print(s)
           assert s['routable_share'] >= 90, f\"routing coverage too low: {s}\"
-          assert s['segments'] > 200000, f\"too few segments: {s}\"
+          assert s['segments'] > 600000, f\"too few segments (PILOT_BBOX expected ~722k): {s}\"
           "
 
       - name: Verify topology
