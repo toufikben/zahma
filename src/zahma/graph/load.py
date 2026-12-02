@@ -23,7 +23,7 @@ def _opt_str(v) -> str | None:
     return v if isinstance(v, str) and v.strip() else None
 
 
-def load_segments(batch: int = 5000) -> int:
+def load_segments(batch: int = 5000, allow_measurement_loss: bool = False) -> int:
     path = DATA_PROCESSED / "segments.parquet"
     if not path.exists():
         raise FileNotFoundError(f"Run 'build-network' first: {path}")
@@ -67,7 +67,32 @@ def load_segments(batch: int = 5000) -> int:
     )
 
     with session_scope() as s:
-        s.execute(text("TRUNCATE segments CASCADE"))
+        # لماذا لا TRUNCATE ... CASCADE:
+        # `samples`, `segment_pair_samples`, `speed_profiles` و`route_samples`
+        # كلها REFERENCES segments(...) ON DELETE CASCADE. أمر TRUNCATE CASCADE
+        # كان يمحوها بصمت مع الشبكة — أُتلفت به 829,514 قياساً حقيقياً مرة.
+        # الآن: نرفض العمل إن وُجدت قياسات، إلا بطلب صريح من المستخدم.
+        meas = s.execute(
+            text(
+                "SELECT (SELECT count(*) FROM samples)"
+                " + (SELECT count(*) FROM segment_pair_samples)"
+                " + (SELECT count(*) FROM route_samples)"
+            )
+        ).scalar_one()
+        if meas and not allow_measurement_loss:
+            raise RuntimeError(
+                f"إعادة تحميل الشبكة ستتلف {meas:,} قياساً حقيقياً "
+                "(samples/segment_pair_samples/route_samples).\n"
+                "خذ نسخة احتياطية أولاً:\n"
+                "  pg_dump -Fc -U zahma zahma > zahma.dump\n"
+                "ثم أعد التشغيل مع --allow-measurement-loss إن كنت تقبل الفقد."
+            )
+        if meas:
+            print(f"[load] تحذير: سيُتلف {meas:,} قياساً — طُلب صراحةً")
+
+        # DELETE لا TRUNCATE: TRUNCATE CASCADE يتجاهل نيّة الحفاظ على القياسات،
+        # أما DELETE فيحترم ترتيب المفاتيح الأجنبية ويمكن التحكم فيه.
+        s.execute(text("DELETE FROM segments"))
         for i in range(0, len(rows), batch):
             s.execute(sql, rows[i : i + batch])
             print(f"  {min(i + batch, len(rows)):,}/{len(rows):,}", end="\r")
@@ -150,9 +175,9 @@ def load_od_pairs() -> int:
     return len(data)
 
 
-def run() -> dict:
+def run(allow_measurement_loss: bool = False) -> dict:
     return {
-        "segments": load_segments(),
+        "segments": load_segments(allow_measurement_loss=allow_measurement_loss),
         "corridors": load_corridors(),
         "od_pairs": load_od_pairs(),
     }

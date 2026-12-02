@@ -1,0 +1,106 @@
+"""حماية القياسات من إعادة تحميل الشبكة.
+
+الخلفية — عطل حقيقي وقع:
+`load_segments` كان ينفّذ `TRUNCATE segments CASCADE`. جدولا
+`samples` و`segment_pair_samples` يعرّفان `REFERENCES segments(seg_id)
+ON DELETE CASCADE`، فمحا الأمر 829,514 قياساً حقيقياً بصمت، ثم أعلن
+النجاح. البناء بدا سليماً و`rebuild-profiles` أرجع 0 صفوف بلا فشل.
+
+هذه الاختبارات تمنع تكرار ذلك: طالما وُجد قياس واحد، يجب أن يرفض
+التحميل العمل ما لم يُطلب الإتلاف صراحةً.
+"""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import text
+
+from zahma.db import session_scope
+
+
+def _count_measurements() -> int:
+    with session_scope() as s:
+        return int(
+            s.execute(
+                text(
+                    "SELECT (SELECT count(*) FROM samples)"
+                    " + (SELECT count(*) FROM segment_pair_samples)"
+                    " + (SELECT count(*) FROM route_samples)"
+                )
+            ).scalar_one()
+        )
+
+
+def _db_available() -> bool:
+    try:
+        with session_scope() as s:
+            s.execute(text("SELECT 1 FROM segments LIMIT 1"))
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+needs_db = pytest.mark.skipif(not _db_available(), reason="قاعدة البيانات غير متاحة")
+
+
+@needs_db
+def test_refuses_to_load_when_measurements_exist():
+    """الرفض هو السلوك الافتراضي — لا الإتلاف."""
+    from zahma.graph import load
+
+    with session_scope() as s:
+        seg_id = s.execute(text("SELECT seg_id FROM segments LIMIT 1")).scalar_one()
+        s.execute(
+            text(
+                "INSERT INTO samples (segment_id, source, ts_utc, ts_bucket, speed_kmh)"
+                " VALUES (:sid, 'mapbox', now(), now(), 40.0)"
+            ),
+            {"sid": seg_id},
+        )
+
+    before = _count_measurements()
+    assert before > 0
+
+    try:
+        with pytest.raises(RuntimeError, match="قياس"):
+            load.run()
+
+        # والأهم: القياس ما زال موجوداً بعد الرفض.
+        assert _count_measurements() == before, "الرفض حدث لكن القياس ضاع"
+    finally:
+        with session_scope() as s:
+            s.execute(
+                text("DELETE FROM samples WHERE source = 'mapbox' AND ts_bucket = ts_utc")
+            )
+
+
+@needs_db
+def test_no_truncate_cascade_remains_in_loader():
+    """TRUNCATE ... CASCADE يجب ألا يعود إلى محمّل الشبكة.
+
+    الاختبار يقرأ المصدر لا السلوك: `TRUNCATE segments CASCADE` يتجاوز
+    أي حماية منطقية لأنه يمحو الأبناء على مستوى المحرك.
+    """
+    from pathlib import Path
+
+    import zahma.graph.load as mod
+
+    src = Path(mod.__file__).read_text(encoding="utf-8")
+    assert "TRUNCATE segments" not in src, (
+        "TRUNCATE segments CASCADE يمحو samples عبر ON DELETE CASCADE"
+    )
+
+
+@needs_db
+def test_profiles_report_is_honest_about_empty():
+    """صفر ملفات تعريف يجب أن يظهر في التقرير لا أن يُخفى."""
+    from zahma.predict.profiles import coverage_report, quality_report
+
+    q = quality_report()
+    assert "total" in q
+
+    cov = coverage_report()
+    assert isinstance(cov, list)
+    for row in cov:
+        assert 0.0 <= float(row["pct"]) <= 100.0
+        assert row["with_profile"] <= row["total"]

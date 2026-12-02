@@ -18,16 +18,21 @@ def get_engine():
     global _engine
     if _engine is None:
         s = get_settings()
-        # connect_timeout: بلا هذا، أي اتصال بقاعدة متوقفة ينتظر مهلة TCP
-        # (~21 ثانية على ويندوز، ~2 ثانية على لينكس). في اختبارات بلا
-        # قاعدة، يتكرر ذلك عشرات المرات فتصل الحزمة إلى 4 دقائق.
-        # وفي الإنتاج: خدمة لا تستجيب يجب أن تفشل في ثانيتين لا في 21.
+        # timezone: نثبّت منطقة الجلسة على الجزائر بدل منطقة الخادم.
+        # الخادم المحلي كان مضبوطاً على Europe/Berlin، والفرق صفر شتاءً
+        # لكنه ساعة كاملة صيفاً (برلين UTC+2، الجزائر تبقى UTC+1).
+        # كل مسارات القياس تثبّت `AT TIME ZONE` صراحةً، لكن `date_trunc`
+        # في حساب حصة المصدر يعتمد على الجلسة — فلا نتركه للصدفة.
+        s = get_settings()
         _engine = create_engine(
             s.database_url,
             pool_pre_ping=True,
             pool_size=5,
             max_overflow=10,
-            connect_args={"connect_timeout": 3},
+            connect_args={
+                "connect_timeout": 3,
+                "options": "-c timezone=Africa/Algiers",
+            },
             future=True,
         )
     return _engine

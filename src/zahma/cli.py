@@ -126,11 +126,20 @@ def pick_corridors() -> None:
 
 
 @app.command("load-network")
-def load_network() -> None:
-    """يحمّل الشبكة إلى قاعدة البيانات."""
+def load_network(
+    allow_measurement_loss: bool = typer.Option(
+        False,
+        "--allow-measurement-loss",
+        help="اقبل إتلاف القياسات الحقيقية (samples/segment_pair_samples/route_samples)",
+    ),
+) -> None:
+    """يحمّل الشبكة إلى قاعدة البيانات.
+
+    يرفض العمل إن وُجدت قياسات حقيقية، لأن إعادة التحميل تمحوها.
+    """
     from zahma.graph.load import run
 
-    r = run()
+    r = run(allow_measurement_loss=allow_measurement_loss)
     console.print(f"[green]✓[/green] {r}")
 
 
@@ -479,6 +488,17 @@ def rebuild_profiles(
             f"  {row['road_class']:<16} {row['with_profile']:>6}/{row['total']:<8} "
             f"({row['pct']}%)"
         )
+
+    # نجاح بصفر صفوف ليس نجاحاً: يعني أن `samples` فارغة، وكل تقدير
+    # بعدها سيرجع unknown. الفشل الصامت هنا يجعل المنتج يبدو سليماً
+    # وهو لا يملك قياساً واحداً.
+    if seg.get("profiles", 0) == 0:
+        console.print(
+            "\n[red]✗ لا ملفات تعريف: جدول samples فارغ.[/red]\n"
+            "  كل تقدير سيرجع data_state=unknown حتى تُجمع قياسات.\n"
+            "  املأ بيانات تطوير: zahma mock-fill --days 8 --segments 600",
+        )
+        raise typer.Exit(code=1)
 
 
 @app.command("estimate")
