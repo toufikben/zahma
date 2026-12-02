@@ -340,6 +340,7 @@ def fetch_live_speeds_bulk(now: datetime, max_age_min: float = 10.0) -> dict[int
                 FROM samples
                 WHERE ts_utc > :from_t AND ts_utc <= :now
                   AND speed_kmh IS NOT NULL AND speed_kmh > 0
+                  AND source::text <> 'mock'
                   AND (raw_ref IS NULL OR raw_ref NOT LIKE '%forecast%')
                 ORDER BY segment_id, ts_utc DESC
                 """

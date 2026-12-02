@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +24,10 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 
 from zahma.config import CORE_BBOX, PILOT_BBOX, PILOT_PLACES, coverage_of
+from zahma.db import session_scope
 
 log = logging.getLogger("zahma.api")
 
@@ -64,8 +67,29 @@ class DepartureRequest(EstimateRequest):
     step_min: int = Field(15, ge=MIN_STEP_MIN, le=MAX_STEP_MIN)
 
 
+@lru_cache(maxsize=1)
+def _profiles_are_synthetic() -> bool:
+    """هل ملفات التعريف مبنية على `mock` بدل قياس حقيقي؟
+
+    لماذا نقرأ هذا من القاعدة بدل افتراضه: رأينا فعلياً ملفات مبنية على
+    منحنى اصطناعي تُعرَض بعبارة «نمط أسبوعي **مقيس**». التسمية كانت
+    تكذب بينما الرقم نفسه سليم. الوسم يجعل الواجهة تقول الحقيقة.
+    """
+    try:
+        with session_scope() as s:
+            v = s.execute(
+                text("SELECT value FROM data_provenance WHERE key = 'profiles_source'")
+            ).scalar()
+        return v is not None and "mock" in v
+    except Exception:  # noqa: BLE001
+        # بلا جدول الوسم: نفترض الأسوأ لا الأحسن، فلا ندّعي قياساً.
+        return True
+
+
 def _state_payload(state: str) -> dict[str, str]:
     """شرح الحالة بالعربية — يُرسَل مع كل رد بدل أن تخترعه الواجهة."""
+    if state == "estimated" and _profiles_are_synthetic():
+        return "مقدَّر من نمط اصطناعي (بيانات تطوير) — لا يمثل واقع الطريق"
     return {
         "measured": "مقاس الآن من مصدر مسجّل",
         "estimated": "مقدَّر من نمط أسبوعي مقيس — ليس حالة آنية",

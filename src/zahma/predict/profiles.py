@@ -121,6 +121,25 @@ def rebuild(
         # عيب صامت: الملفات تُبنى فارغة ويبدو أن لا بيانات.
         src_clause = "AND s.source::text = ANY(CAST(:sources AS text[]))"
         params["sources"] = list(sources)
+        used_sources = list(sources)
+    else:
+        # استُبعد `mock` سابقاً دائماً. السبب صحيح — خلط المنحنى الاصطناعي
+        # بقياس حقيقي يخفي فجوات التغطية — لكن التطبيق المطلق كان يعطّل
+        # التطوير بالكامل: mock-fill ثم rebuild كان يعطي صفر ملفات.
+        # الحل: نستبعد `mock` **فقط عند وجود قياس حقيقي**، ونسجّل المصدر
+        # في data_provenance. الملفات في الحالتين تحمل مصدرها، فالتطبيق
+        # يقول «اصطناعي» بدل أن يدّعي النمط المقيس.
+        with session_scope() as s:
+            has_real = bool(
+                s.execute(
+                    text("SELECT EXISTS (SELECT 1 FROM samples WHERE source::text <> 'mock')")
+                ).scalar_one()
+            )
+        if has_real:
+            src_clause = "AND s.source::text <> 'mock'"
+            used_sources = ["real"]
+        else:
+            used_sources = ["mock"]
     if exclude_days:
         # حجز يوم للتقييم: نبني الملفات من بقية الأيام ثم نقيس دقتها
         # على اليوم المحجوز. بلا هذا، التقييم دائري — نقارن البيانات
@@ -187,6 +206,16 @@ def rebuild(
         s.execute(sql, params)
         n = s.execute(text("SELECT COUNT(*) FROM speed_profiles")).scalar()
         n_seg = s.execute(text("SELECT COUNT(DISTINCT segment_id) FROM speed_profiles")).scalar()
+        # وسم المصدر: التطبيق يقوله للمستخدم. بلا هذا الوسم تُعرض ملفات
+        # مبنية على منحنى اصطناعي على أنها «النمط الأسبوعي المقيس».
+        s.execute(
+            text(
+                "INSERT INTO data_provenance (key, value) VALUES ('profiles_source', :v)"
+                " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value,"
+                " updated_at = now()"
+            ),
+            {"v": ",".join(used_sources)},
+        )
         # تقرير من **حُذف** لا من بقي. الحد الأدنى MIN_SAMPLES صامت بطبيعته:
         # يمرّ يوم كامل بلا ملف ولا يقول شيئاً. قياس حقيقي: الجمعة والسبت
         # لهما 77,332 و68,811 تركيبة بمتوسط عينة **واحدة** لكل تركيبة،
