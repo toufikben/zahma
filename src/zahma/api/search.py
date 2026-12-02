@@ -32,6 +32,9 @@ MIN_QUERY_LEN = 2
 # فئات الطرق ذات الأهمية: البحث في `residential` وحدها يعطي شوارع
 # صغيرة لا يتعرّف عليها أحد. نُرتّب بالأهمية لا بالأبجدية.
 CLASS_PRIORITY = {
+    # المحاور المحقّقة تسبق كل شيء: من كتب اسم بلدة يريد البلدة نفسها،
+    # لا شارعاً يشترك معها في جزء من الاسم.
+    "hub": 1.5,
     "motorway": 1.0, "trunk": 0.95, "primary": 0.85,
     "secondary": 0.7, "tertiary": 0.55,
     "residential": 0.3, "unclassified": 0.25,
@@ -74,15 +77,21 @@ def _sql_pattern(q: str) -> str:
 
 
 def search_places(query: str, limit: int = MAX_RESULTS) -> list[PlaceHit]:
-    """يبحث في أسماء مقاطع شبكتنا.
+    """يبحث في **المحاور المحقّقة** أولاً، ثم في أسماء مقاطع شبكتنا.
 
-    الاستعلام يُجمَّع على الاسم لأنه المكان الذي يتعرّف عليه المستخدم، لا
-    على المقطع. مقطع واحد من A1 اسمه مكرّر 40 مرة؛ نعطي المكان مرة واحدة.
+    **العطل الذي أصلحه ترتيب المحاور:** البحث كان يقرأ `segments.name`
+    فقط. فمن يكتب «خميس مليانة» — أهم مقصد في المحور التجريبي — كان
+    يحصل على أربعة شوارع اسمها «شارع محمد خميستي» ولا يحصل على البلدة
+    نفسها. المنتج يُحكم عليه في أول ثلاث ثوانٍ، وهذا حكم «لا يعرف مدينتي».
+
+    المحاور تُطابق بالاسم الكامل، ونتيجتها **قبل** الشوارع دائماً: من
+    كتب اسم بلدة يريد البلدة، لا شارعاً يشترك معها في جزء من الاسم.
     """
     q = _normalize(query)
     if len(q) < MIN_QUERY_LEN:
         return []
 
+    hub_hits = _search_hubs(q, limit=limit)
     pattern = _sql_pattern(q)
 
     sql = text(
@@ -106,7 +115,7 @@ def search_places(query: str, limit: int = MAX_RESULTS) -> list[PlaceHit]:
     with session_scope() as s:
         rows = s.execute(sql, {"pat": pattern, "lim": limit * 4}).mappings().all()
 
-    hits: list[PlaceHit] = []
+    hits: list[PlaceHit] = list(hub_hits)
     for r in rows:
         lat, lon = r["lat"], r["lon"]
         if lat is None or lon is None:
@@ -121,7 +130,8 @@ def search_places(query: str, limit: int = MAX_RESULTS) -> list[PlaceHit]:
             )
         )
 
-    # الترتيب: أهمية الصنف أولاً، ثم كثرة المقاطع (اسم معروف).
+    # الترتيب: المحاور أولاً (وزنها 1.0 أعلى من أي صنف طريق)، ثم أهمية
+    # الصنف، ثم كثرة المقاطع.
     hits.sort(
         key=lambda h: (
             -CLASS_PRIORITY.get(h.road_class or "", 0.05),
@@ -141,3 +151,36 @@ def search_places(query: str, limit: int = MAX_RESULTS) -> list[PlaceHit]:
             break
 
     return out
+
+
+def _search_hubs(q: str, limit: int = MAX_RESULTS) -> list[PlaceHit]:
+    """المحاور المحقّقة التي يطابق اسمها الاستعلام.
+
+    تُطابق بالاحتواء لا بالتساوي، لأن المستخدم يكتب «خميس» أو «الجزائر»
+    لا الاسم الكامل. الترتيب: البادئة أولاً (أقرب نيّة) ثم الأقصر (أدقّ).
+    """
+    from zahma.graph.corridors import HUBS
+
+    norm_q = q
+    scored: list[tuple[int, int, PlaceHit]] = []
+    for name, lat, lon, _weight in HUBS:
+        n = _normalize(name)
+        if norm_q not in n:
+            continue
+        starts = 0 if n.startswith(norm_q) else 1
+        scored.append(
+            (
+                starts,
+                len(n),
+                PlaceHit(
+                    label=name,
+                    lat=float(lat),
+                    lon=float(lon),
+                    # صنف خاص يمنح المحور أولوية قصوى في الترتيب النهائي.
+                    road_class="hub",
+                    seg_count=10_000,
+                ),
+            )
+        )
+    scored.sort(key=lambda t: (t[0], t[1]))
+    return [h for _s, _l, h in scored[:limit]]

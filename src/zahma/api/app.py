@@ -175,13 +175,29 @@ def coverage(
 
 @app.get("/api/places")
 def places() -> dict[str, Any]:
-    """نقاط المحور التجريبي — للاختيار السريع في الواجهة."""
-    return {
-        "places": [
-            {"label": label, "lat": lat, "lon": lon}
-            for lat, lon, label in PILOT_PLACES
-        ]
-    }
+    """نقاط الاختيار السريع في الواجهة — المحور + محاور العاصمة.
+
+    **العطل الذي أصلحه هذا:** كان يعيد `PILOT_PLACES` فقط، أي أربع
+    بلدات. فمن يفتح التطبيق في العاصمة يرى أربعة خيارات لا أحد منها
+    مدينته، ويظن أن التطبيق لا يعرفها. بينما القاعدة تعرف 30 محوراً
+    نواتيّاً محقّقاً من Nominatim.
+
+    الترتيب: المحور التجريبي أولاً (هو أول سوق)، ثم العاصمة.
+    """
+    from zahma.graph.corridors import HUBS_CORE
+
+    out: list[dict[str, Any]] = [
+        {"label": label, "lat": lat, "lon": lon, "kind": "pilot"}
+        for lat, lon, label in PILOT_PLACES
+    ]
+    seen = {(round(lat, 4), round(lon, 4)) for lat, lon, _l in PILOT_PLACES}
+    for name, lat, lon, _w in HUBS_CORE:
+        key = (round(lat, 4), round(lon, 4))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"label": name, "lat": lat, "lon": lon, "kind": "core"})
+    return {"places": out}
 
 
 @app.get("/api/search")

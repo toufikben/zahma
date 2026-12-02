@@ -380,8 +380,17 @@
         const o1 = document.createElement('option'); o1.value = i; o1.textContent = p.label; from.appendChild(o1);
         const o2 = document.createElement('option'); o2.value = i; o2.textContent = p.label; to.appendChild(o2);
       });
-      // افتراضي: خميس مليانة ← الجزائر العاصمة
-      if (PLACES.length >= 2) { from.value = 0; to.value = PLACES.length - 1; }
+      // افتراضي: خميس مليانة ← الجزائر العاصمة — **بالبحث عن الاسم لا
+      // بالفهرس.** كان `to.value = PLACES.length - 1`، وهو صحيح حين كانت
+      // القائمة أربع بلدات فقط. بعد إضافة 30 محوراً نواتيّاً صار آخر
+      // عنصر «المحمدية»، فتغيّر المسار الافتراضي بصمت إلى محور لم يقصده
+      // أحد. القيمة الافتراضية جزء من المنتج، لا تفصيل عرض.
+      const idxOf = (needle) => PLACES.findIndex(p => p.label.indexOf(needle) === 0);
+      const fromIdx = idxOf('خميس مليانة');
+      const toIdx = idxOf('الجزائر العاصمة');
+      if (fromIdx >= 0) from.value = fromIdx;
+      if (toIdx >= 0) to.value = toIdx;
+      else if (PLACES.length >= 2) to.value = PLACES.length - 1;
     }
 
     let searchTimers = {};

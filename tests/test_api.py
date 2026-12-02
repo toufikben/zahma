@@ -81,13 +81,28 @@ class TestCoverage:
 
 
 class TestPlaces:
-    def test_places_are_the_verified_four(self):
-        """النقاط الأربع المحقّقة من Nominatim — لا أكثر ولا أقل."""
+    def test_places_keep_the_pilot_towns(self):
+        """بلدات المحور الأربع تبقى موجودة — هي أول سوق.
+
+        كان هذا الاختبار يطلب `== 4` بالضبط، وهو ما يثبّت العطل: الشاشة
+        الأولى كانت تعرض أربع بلدات فقط، فمن يفتح التطبيق في العاصمة لا
+        يجد مدينته. القائمة الآن 4 بلدات + 30 محوراً نواتيّاً محقّقاً.
+        العقد الصحيح ليس «أربعة فقط» بل «الأربعة موجودة».
+        """
         j = client.get("/api/places").json()
-        assert len(j["places"]) == 4
         labels = [p["label"] for p in j["places"]]
         assert any("خميس" in x for x in labels)
         assert any("الجزائر" in x for x in labels)
+        pilots = [p for p in j["places"] if p.get("kind") == "pilot"]
+        assert len(pilots) == 4, f"بلدات المحور تغيّرت: {[p['label'] for p in pilots]}"
+
+    def test_places_include_algiers_hubs(self):
+        """العاصمة موجودة في القائمة — لا بلدات المحور فقط."""
+        from zahma.graph.corridors import HUBS_CORE
+
+        labels = {p["label"] for p in client.get("/api/places").json()["places"]}
+        assert "باب الزوار" in labels
+        assert len(labels) >= len(HUBS_CORE)
 
     def test_places_are_inside_pilot_bbox(self):
         """نقطة في القائمة لكنها خارج النطاق = واجهة تعرض خياراً لا يعمل."""
