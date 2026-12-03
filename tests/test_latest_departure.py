@@ -124,3 +124,54 @@ def test_uses_p90_not_p50():
 
 def test_empty_curve_returns_none():
     assert latest_departure_for_deadline([], T0) is None
+
+# ------------------ «لا» واحدة بمعنيين — السبب يُرسَل معها ------------------
+
+def test_two_kinds_of_no_are_distinguished():
+    """`too_late` و`beyond_curve` كلاهما `None`، ونصيحتهما متضادتان.
+
+    العطل: موعد 09:00 ومنحنى يمتد خمس ساعات وأقرب وصول 09:20. الحالة
+    `too_late` — لا انتظار ينفع. الجملة القديمة «المنحنى لا يمتد إلى ذلك
+    الموعد — وسّع الأفق» كانت تدعوه إلى توسيع أفق يغطي الموعد أصلاً،
+    وتوحي بأن تأخير الخروج قد يحلّ المشكلة. كلاهما خطأ.
+    """
+    from zahma.predict.engine import (
+        DEADLINE_BEYOND_CURVE,
+        DEADLINE_TOO_LATE,
+        latest_departure_explained,
+    )
+
+    # كل النقاط تصل بعد الموعد: حتى الفوري يصل T0+70 والموعد T0+20
+    got, why = latest_departure_explained(
+        [_opt(0, 60), _opt(30, 60)], T0 + timedelta(minutes=20)
+    )
+    assert got is None
+    assert why == DEADLINE_TOO_LATE, f"السبب {why} — يجب أن يكون too_late"
+
+    # منحنى قصير وموعد بعيد: لا تغطية، وقد يوجد خروج لاحق أفضل
+    got2, why2 = latest_departure_explained(
+        [_opt(0, 60), _opt(30, 60)], T0 + timedelta(hours=6)
+    )
+    assert got2 is None
+    assert why2 == DEADLINE_BEYOND_CURVE
+
+    assert why != why2, "سببان مختلفان بالرسالة نفسها — وهذا هو العطل"
+
+
+def test_found_reason_when_answer_exists():
+    from zahma.predict.engine import DEADLINE_FOUND, latest_departure_explained
+
+    got, why = latest_departure_explained(
+        [_opt(0, 60), _opt(30, 60), _opt(60, 60)], T0 + timedelta(hours=2)
+    )
+    assert got is not None
+    assert why == DEADLINE_FOUND
+
+
+def test_empty_curve_has_its_own_reason():
+    """منحنى فارغ ليس «لا خروج يصل» — لا وجود لنقاط أصلاً."""
+    from zahma.predict.engine import DEADLINE_NO_CURVE, latest_departure_explained
+
+    got, why = latest_departure_explained([], T0)
+    assert got is None
+    assert why == DEADLINE_NO_CURVE

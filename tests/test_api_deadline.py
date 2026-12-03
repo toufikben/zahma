@@ -97,3 +97,38 @@ def test_deadline_does_not_change_the_curve(client):
         o["depart_at"] for o in without["options"]
     ]
     assert with_dl["best"]["depart_at"] == without["best"]["depart_at"]
+
+@pytest.mark.slow
+def test_reason_is_too_late_for_impossible_window(client):
+    """موعد أقرب من أقصر رحلة: `too_late`، لا `beyond_curve`.
+
+    القياس الحقيقي: خروج 07:00، موعد 09:00، منحنى يمتد خمس ساعات وأقرب
+    وصول 09:20. المنحنى يغطي الموعد تماماً، فـ«وسّع الأفق» نصيحة خاطئة.
+    """
+    j = _departure(client, deadline="2026-12-03T08:00:00+01:00")
+    assert j["latest_departure"] is None
+    assert j["latest_departure_reason"] == "too_late"
+    # وللدقة: المنحنى يمتد فعلاً إلى ما بعد الموعد — هذا سبب التمييز
+    assert len(j["options"]) > 1
+    assert max(o["depart_at"] for o in j["options"]) > "2026-12-03T08:00"
+
+
+@pytest.mark.slow
+def test_reason_is_beyond_curve_for_far_deadline(client):
+    j = _departure(client, deadline="2026-12-05T09:00:00+01:00")
+    assert j["latest_departure"] is None
+    assert j["latest_departure_reason"] == "beyond_curve"
+
+
+@pytest.mark.slow
+def test_reason_is_found_when_answer_exists(client):
+    j = _departure(client, deadline="2026-12-03T13:00:00+01:00")
+    assert j["latest_departure"] is not None
+    assert j["latest_departure_reason"] == "found"
+
+
+@pytest.mark.slow
+def test_no_deadline_has_no_reason(client):
+    j = _departure(client)
+    assert j["latest_departure"] is None
+    assert j["latest_departure_reason"] is None

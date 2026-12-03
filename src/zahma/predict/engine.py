@@ -1306,19 +1306,45 @@ def best_departure(
     return champ
 
 
-def latest_departure_for_deadline(
-    curve: list[DepartureOption], deadline: datetime, confidence_target: float = 0.8
-) -> DepartureOption | None:
-    """«اخرج قبل 07:23 لتصل قبل 08:00 بثقة 80%».
+DEADLINE_FOUND = "found"
+DEADLINE_TOO_LATE = "too_late"
+DEADLINE_BEYOND_CURVE = "beyond_curve"
+DEADLINE_NO_CURVE = "no_curve"
 
-    نأخذ آخر خروج يضمن الوصول في الموعد بـ p90 (لا p50).
-    استخدام p90 هنا مقصود: المستخدم يفضّل الوصول مبكراً على التأخر.
+
+def latest_departure_explained(
+    curve: list[DepartureOption], deadline: datetime, confidence_target: float = 0.8
+) -> tuple[DepartureOption | None, str]:
+    """نفس الجواب، **مع سبب الغياب** — لأن «لا» واحدة لها معنيان.
+
+    كان `None` تعني شيئين متضادين، والواجهة تشرحهما بجملة واحدة:
+
+        too_late        لا خروج في المنحنى يصل قبل الموعد — حتى الفوري.
+        beyond_curve    المنحنى لا يمتد إلى الموعد؛ قد يوجد خروج لاحق
+                        أفضل، لكننا لا نملك تقديراً له.
+
+    الفرق ليس أكاديمياً. في القياس الحقيقي (خميس ← الجزائر، خروج 07:00،
+    موعد 09:00) المنحنى يمتد 5 ساعات ويحوي 21 نقطة، وأقرب خروج يصل
+    09:20 بـp90. أي أن السبب `too_late`، والحقيقة المفيدة للمستخدم:
+    **لا انتظار ينفعك — الرحلة نفسها أطول من نافذتك**.
+
+    بينما الجملة القديمة «المنحنى لا يمتد إلى ذلك الموعد — وسّع الأفق»
+    كانت تدعوه إلى توسيع أفق يغطي الموعد أصلاً، وتوحي بأن تأخير الخروج
+    قد يحلّ المشكلة. كلاهما خطأ، والثاني منهما يكلّفه ساعة انتظار
+    بلا فائدة.
+
+    (المعامل `confidence_target` يبقى في التوقيع للتوافق، والوعد p90
+    هو التطبيق الفعلي له.)
     """
-    ok = [c for c in curve if c.arrive_at + timedelta(
+    if not curve:
+        return None, DEADLINE_NO_CURVE
+
+    arrive_p90 = lambda c: c.arrive_at + timedelta(  # noqa: E731
         seconds=(c.duration_p90_s - c.duration_s)
-    ) <= deadline]
+    )
+    ok = [c for c in curve if arrive_p90(c) <= deadline]
     if not ok:
-        return None
+        return None, DEADLINE_TOO_LATE
 
     latest = max(ok, key=lambda c: c.depart_at)
 
@@ -1335,10 +1361,21 @@ def latest_departure_for_deadline(
     # لا رقم من حافة البيانات. `COVERAGE_SLACK` يسمح بفارق معقول لأن
     # الخطوة الزمنية نفسها (30 دقيقة) تخلق فجوة طبيعية.
     last = max(curve, key=lambda c: c.depart_at)
-    last_arrive_p90 = last.arrive_at + timedelta(
-        seconds=(last.duration_p90_s - last.duration_s)
-    )
-    if deadline - last_arrive_p90 > timedelta(minutes=COVERAGE_SLACK_MIN):
-        return None
+    if deadline - arrive_p90(last) > timedelta(minutes=COVERAGE_SLACK_MIN):
+        return None, DEADLINE_BEYOND_CURVE
 
-    return latest
+    return latest, DEADLINE_FOUND
+
+
+def latest_departure_for_deadline(
+    curve: list[DepartureOption], deadline: datetime, confidence_target: float = 0.8
+) -> DepartureOption | None:
+    """«اخرج قبل 07:23 لتصل قبل 08:00 بثقة 80%» — الجواب بلا سبب الغياب.
+
+    نأخذ آخر خروج يضمن الوصول في الموعد بـ p90 (لا p50).
+    استخدام p90 هنا مقصود: المستخدم يفضّل الوصول مبكراً على التأخر.
+
+    الواجهة والـAPI يستعملان `latest_departure_explained` كي تقول
+    الرسالة **لماذا** لا يوجد جواب. هذه الدالة تبقى للمنطق وحده.
+    """
+    return latest_departure_explained(curve, deadline, confidence_target)[0]

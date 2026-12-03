@@ -369,10 +369,13 @@ def departure(req: DepartureRequest) -> JSONResponse:
     # «وصلني قبل 08:00 — متى أخرج؟» تُحسب من نفس المنحنى، لا بمنحنى ثانٍ.
     # حسابها بمنحنى منفصل كان يُنتج رقمين مختلفين لنفس السؤال.
     late = None
+    late_reason = None
     if req.deadline is not None:
-        from zahma.predict.engine import latest_departure_for_deadline
+        from zahma.predict.engine import latest_departure_explained
 
-        late = latest_departure_for_deadline(curve, req.deadline, confidence_target=0.8)
+        late, late_reason = latest_departure_explained(
+            curve, req.deadline, confidence_target=0.8
+        )
 
     # **حالة المنحنى = أسوأ حالة بين نقاطه، لا أفضل.**
     # منحنى فيه نقطة واحدة «مقاسة» وتسعة «مقدَّرة» هو منحنى مقدَّر.
@@ -438,6 +441,11 @@ def departure(req: DepartureRequest) -> JSONResponse:
                 if late
                 else None
             ),
+            # **سبب غياب الجواب** — «لا» واحدة لها معنيان، فلا تُرسَل واحدة.
+            #   too_late      لا خروج في المنحنى يصل في الوقت؛ الانتظار لا ينفع.
+            #   beyond_curve  المنحنى لا يمتد إلى الموعد؛ لا نملك تقديراً له.
+            # الواجهة تحتاج الفرق لتقول الحقيقة بدل نصيحة خاطئة.
+            "latest_departure_reason": late_reason,
         }
     )
 

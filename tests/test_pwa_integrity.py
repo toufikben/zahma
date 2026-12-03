@@ -239,3 +239,19 @@ def test_alternative_shows_road_names_not_counts(script: str):
     assert "ممر بلا اسم معروف" in script, (
         "لا اعتراف بأن الممر قد يكون بلا اسم — سيُعرض فراغ"
     )
+
+def test_deadline_message_distinguishes_reasons(script: str):
+    """الواجهة تقول سببين مختلفين بنصيحتين مختلفتين.
+
+    الاختبار لا يكتفي بوجود كلمة «لا نعرف» — يطلب أن يظهر المفتاحان
+    (`too_late` و`beyond_curve`) في نصّين منفصلين، لأن نصاً واحداً
+    للحالتين هو العطل نفسه بثوب آخر.
+    """
+    assert "latest_departure_reason" in script, "السبب غير موصول بالواجهة"
+    assert "'too_late'" in script or '"too_late"' in script, (
+        "لا فرع لحالة «لا خروج يصل» — ستُعرض نصيحة توسيع الأفق خطأً"
+    )
+    assert "beyond_curve" in script
+    # «وسّع الأفق» لا يجوز أن تكون النصيحة الوحيدة: في حالة too_late
+    # هي نصيحة خاطئة تُطيل انتظاراً بلا فائدة.
+    assert "الانتظار" in script
