@@ -320,3 +320,28 @@ def test_time_fields_echo_what_the_app_understood(script: str, html: str):
         assert phrase in script, f"الساعة الحرجة «{phrase}» غير مسمّاة صراحةً"
     # ولا «صباحاً» وحدها تغطّي 00:15 — وهذا هو العطل اللغوي نفسه
     assert "h < 4 ? " not in script
+
+
+def test_times_are_rendered_with_checked_offset(script: str):
+    """الواجهة لا تقتطع التوقيت اقتطاعاً أعمى.
+
+    `depart_at.slice(11, 16)` كان عطل التوقيت نفسه: يقرأ التوقيت المحلي
+    للخيط ويهمل الإزاحة، فكل ساعة عُرضت متأخرة ساعة. الخادم يوحّد على
+    `Africa/Algiers` الآن، لكن الاقتطاع لا يقرأ الإزاحة — فلو أعاد
+    الخادم `Z` يوماً لعاد العطل بلا أن ينكسر اختبار واحد.
+
+    `algiersTime` تطلب `+01:00` صراحةً وتُظهر إزاحة غير متوقّعة بدل
+    أن تُخفيها: الخطأ المرئي أفضل من ساعة خاطئة صامتة.
+    """
+    assert "function algiersTime(" in script, "لا تحقّق من إزاحة التوقيت"
+    assert "endsWith('+01:00')" in script or 'endsWith("+01:00")' in script
+    assert "توقيت غير متوقّع" in script, (
+        "إزاحة غير متوقّعة تُقتطع بصمت — الساعة الخاطئة بلا أثر"
+    )
+    # ولا اقتطاع مباشر خارج الدالة (استثناء سطرَي الدالة نفسها)
+    body = script[script.index("function algiersTime("):]
+    body = body[:body.index("function hhmmToArabic(")]
+    outside = script.replace(body, "")
+    assert ".depart_at.slice(11, 16)" not in outside, (
+        "اقتطاع مباشر لوقت الخادم خارج الفحص — عطل التوقيت يعود"
+    )

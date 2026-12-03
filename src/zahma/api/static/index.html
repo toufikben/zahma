@@ -413,8 +413,21 @@
     // صباحاً أو مساءً — خطر على *موعد* لا مظهر. لا نستطيع إجبار المتصفح
     // على عرض 24 ساعة، لكن نستطيع أن نقول صراحةً ما فهمناه. السطر تحت
     // الحقل هو المرجع، لا الصيغة التي يرسمها النظام.
-    function hhmmToArabic(hhmm) {
-      if (!hhmm) return '';
+    // **الاقتطاع الأعمى `slice(11,16)` كان عطل التوقيت.**
+    //
+    // الخادم صار يوحّد كل الأوقات على `Africa/Algiers`، لكن الاقتطاع
+    // لا يقرأ الإزاحة: لو أعاد الخادم `Z` يوماً لعادت الساعات متأخرة
+    // ساعة بلا أن ينكسر أي اختبار. هذه الدالة تطلب `+01:00` صراحةً
+    // وتُظهر الوقت كاملاً مع إزاحته إن جاءت غير متوقّعة — الخطأ
+    // المرئي أفضل من الساعة الخاطئة الصامتة.
+    function algiersTime(iso) {
+      if (!iso) return '—';
+      if (iso.endsWith('+01:00')) return iso.slice(11, 16);
+      // منطقة غير متوقّعة: نُظهر ما جاء بدل أن نقتطع ونتظاهر بالمعرفة.
+      return iso.slice(11, 16) + ' (توقيت غير متوقّع)';
+    }
+
+    function hhmmToArabic(hhmm) {      if (!hhmm) return '';
       const [h, m] = hhmm.split(':').map(Number);
       // **«12:15 صباحاً» غامضة.** من يقرأ «صباحاً» قد يفهم ظهراً.
       // نسمّي الساعات الستّ الأولى بما لا يحتمل: «بعد منتصف الليل»
@@ -745,9 +758,9 @@
           const ld = dep.latest_departure;
           if (ld) {
             dbox.innerHTML =
-              '<strong>لتصل قبل ' + deadline.slice(11, 16) + ': اخرج ' +
-              ld.depart_at.slice(11, 16) + '</strong><br />' +
-              'الوصول المتوقع ' + ld.arrive_at.slice(11, 16) +
+              '<strong>لتصل قبل ' + algiersTime(deadline) + ': اخرج ' +
+              algiersTime(ld.depart_at) + '</strong><br />' +
+              'الوصول المتوقع ' + algiersTime(ld.arrive_at) +
               ' — بهامش 80% (p90: ' + money(ld.duration_p90_min) + ' دقيقة).';
           } else {
             // **سببان مختلفان، ونصيحتان متضادتان.**
@@ -761,7 +774,7 @@
             // ساعات وأقرب وصول 09:20، والواجهة تقول «وسّع الأفق».
             const why = dep.latest_departure_reason;
             const head = '<strong>لا نعرف متى تخرج لتصل قبل ' +
-              deadline.slice(11, 16) + '.</strong><br />';
+              algiersTime(deadline) + '.</strong><br />';
             if (why === 'too_late') {
               dbox.innerHTML = head +
                 'أقرب خروج في المنحنى يصل بعد الموعد — والانتظار يزيد ' +
@@ -806,7 +819,7 @@
                 // «توفير 0.2 دقيقة» رقم صحيح في سياق كاذب: الفارق داخل
                 // ضجيج النموذج. نقول الحقيقة بدل تزيينها برقم دقيق المظهر.
                 ? 'اخرج الآن — لا وقت آخر في الساعات القادمة يوفّر فرقاً يستحق الانتظار.'
-                : 'الأفضل: اخرج ' + dep.best.depart_at.slice(11, 16) +
+                : 'الأفضل: اخرج ' + algiersTime(dep.best.depart_at) +
                   ' — توفير ' + money(dep.best.saving_vs_now_min) + ' دقيقة')
             : 'لا نافذة بثقة كافية.';
 
@@ -820,7 +833,7 @@
             // ملفات التعريف مبنية على قياس أو على منحنى اصطناعي.
             const stLabel = o.data_state_label || st;
             return '<div class="curve-row' + (isBest ? ' best' : '') + '">' +
-              '<span class="mono">' + o.depart_at.slice(11, 16) +
+              '<span class="mono">' + algiersTime(o.depart_at) +
               '<span class="row-state ' + st + '" title="' + stLabel + '"></span></span>' +
               '<span class="bar-wrap"><span class="bar" style="width:' + w.toFixed(1) + '%"></span></span>' +
               '<span class="mono" style="text-align:left">' + money(o.duration_min) + '</span>' +
