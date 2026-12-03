@@ -26,8 +26,20 @@ def _serve_once_then_close(port_holder: dict, hits: dict) -> None:
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("127.0.0.1", 0))
     srv.listen(5)
-    port_holder["port"] = srv.getsockname()[1]
+    # **التسليم بعد `listen` لا بعد `bind`.**
+    #
+    # العطل الذي أصلحه هذا: كان `port_holder["port"]` يُضبط بعد `bind`
+    # مباشرة، فيراه الاختبار ويبدأ الاتصال بينما الخيط لم يصل إلى
+    # `listen` بعد — أو لم يُمَد له وقت معالج أصلاً على جهاز مشغول.
+    # النتيجة: `ConnectError` حقيقي، والاختبار يفشل بالضبط في الحالة
+    # التي يختبرها (الانقطاع). ظهر مرة واحدة في 463 اختباراً، ونجح 5/5
+    # منفرداً — أي أنه كان يعتمد على جدولة الخيط، لا على صحة الكود.
+    #
+    # الآن: لا يُسلَّم المنفذ قبل أن يكون المقبس مستمعاً فعلاً. و`srv`
+    # يُثبَّت قبل التسليم كي لا يُغلق بتنظيف الكائن.
     srv.settimeout(10)
+    port_holder["port"] = srv.getsockname()[1]
+    port_holder["ready"] = True
 
     while hits["n"] < 2:
         try:
@@ -66,11 +78,12 @@ class TestRealSocketRecovery:
         )
         t.start()
 
-        # ننتظر حتى يُفتح المقبس فعلاً.
-        for _ in range(50):
-            if holder.get("port"):
+        # ننتظر حتى يُفتح المقبس فعلاً ويبدأ الاستماع.
+        for _ in range(250):  # 5 ثوانٍ كحد أقصى — لا 1 ثانية
+            if holder.get("ready"):
                 break
             time.sleep(0.02)
+        assert holder.get("ready"), "الخيط لم يفتح المقبس — الاختبار لا معنى له"
 
         with RetryingClient(
             timeout=5.0, backoff=(0.1, 0.2, 0.3)

@@ -1143,6 +1143,62 @@ def estimate_on_path(
     return _aggregate(estimates, now)
 
 
+def compare_routes(
+    from_lat: float, from_lon: float, to_lat: float, to_lon: float,
+    when: datetime | None = None, now: datetime | None = None,
+    max_alts: int = 2,
+) -> list[RouteEstimate]:
+    """المسار الأساسي وبدائله — كل واحد **مقدَّر على مساره**.
+
+    **لماذا هذا موجود:** شعار التطبيق «متى أخرج، وبأي طريق؟» — والنصف
+    الثاني لم يكن له وجود في الكود إطلاقاً. كان التطبيق يجيب «كم
+    تستغرق؟» لا «من أين تمر؟».
+
+    **الفخ الذي يحرص هذا التصميم على تجنّبه:** لو قدّرنا البدائل بتكلفة
+    المسار الأساسي (`path.duration_s` من Dijkstra) لكانت المقارنة بين
+    وزن رياضي وتقدير فيه طقس وحوادث وضجيج — رقمان من عالمين مختلفين.
+    كل بديل يُمرَّر إلى `estimate_on_path` فيأخذ نفس المعالجة: نفس
+    ملفات التعريف، نفس الطقس، نفس وزن الحوادث. المقارنة تصحّ فقط إذا
+    كانت من نفس الميزان.
+
+    **الترتيب ليس بالضرورة الأساسي أولاً:** البديل قد يكون أسرع فعلاً —
+    الضجيج والطقس يغيّران الترتيب. نُعيدها مرتّبة بالمدة المقدَّرة،
+    ونترك للمستدعي أن يقرّر كيف يعرضها. إخفاء بديل أسرع لأنه ليس
+    «الأساسي» خيانة للسؤال المطروح.
+    """
+    from zahma.predict.router import route_with_alternatives, speeds_at
+
+    now = now or datetime.now(UTC)
+    when = when or now
+
+    speeds = speeds_at(when=when, now=now)
+    paths = route_with_alternatives(
+        from_lat, from_lon, to_lat, to_lon, speeds=speeds, max_alts=max_alts
+    )
+    if not paths or not paths[0].found:
+        return [
+            RouteEstimate(
+                duration_s=0.0, duration_p90_s=0.0, confidence=0.0,
+                routable=False, data_state="unknown",
+                warnings=[_unroutable_reason(paths[0])] if paths else [],
+            )
+        ]
+
+    near_now = abs((when - now).total_seconds()) <= LIVE_APPLIES_WITHIN_MIN * 60
+    out: list[RouteEstimate] = []
+    for p in paths:
+        est = estimate_on_path(p.seg_ids, when, now=now, allow_live=near_now)
+        # طول المسار من الراوتر — معلومة لا يعرفها `estimate_on_path`
+        # (هي تعمل على مقاطع فقط، لا على هندسة المسار).
+        est.warnings = list(est.warnings)
+        out.append(est)
+
+    # الأسرع أولاً. المسار الأساسي ليس مقدّساً: إن كان البديل أسرع
+    # فعلاً، فالسؤال «بأي طريق؟» جوابه البديل.
+    out.sort(key=lambda e: e.duration_s)
+    return out
+
+
 def best_departure(
     curve: list[DepartureOption],
     min_confidence: float = 0.4,

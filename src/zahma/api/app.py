@@ -60,6 +60,10 @@ class EstimateRequest(BaseModel):
     destination: Point
     # وقت الخروج المحلي (Africa/Algiers). إن غاب: الآن.
     at: datetime | None = None
+    # **«وبأي طريق؟»** — طلب البدائل صريح لا افتراضي.
+    # المقارنة تكلّف توجيهاً ثانياً وثالثاً (~1 ثانية لكل منهما)، فلا
+    # نحمّلها على كل طلب. من سأل «كم تستغرق؟» لا يحتاج دفع ثمن سؤال آخر.
+    alternatives: bool = False
 
 
 class DepartureRequest(EstimateRequest):
@@ -242,10 +246,41 @@ def estimate(req: EstimateRequest) -> JSONResponse:
     `routable=false` وسبب صريح — لأن 4xx يوحي بأن العميل أخطأ،
     وهو لم يخطئ: هو فقط في مكان لا نعرفه. الواجهة تعرض السبب.
     """
-    from zahma.predict.engine import estimate_route
+    from zahma.predict.engine import compare_routes, estimate_route
 
     when = req.at
     try:
+        if req.alternatives:
+            # **مسار واحد يعطي «كم تستغرق»، ومسارات متعددة تعطي «بأي
+            # طريق».** هذا الفرق هو نصف وعد التطبيق، وكان غائباً.
+            cmp_ = compare_routes(
+                req.origin.lat, req.origin.lon,
+                req.destination.lat, req.destination.lon,
+                when=when,
+            )
+            first = cmp_[0]
+            payload = _route_to_dict(first)
+            payload["origin_area"] = coverage_of(req.origin.lat, req.origin.lon)
+            payload["destination_area"] = coverage_of(
+                req.destination.lat, req.destination.lon
+            )
+            payload["alternatives"] = [
+                {
+                    **_route_to_dict(e),
+                    # التسمية هنا ليست زخرفة: بديل أبطأ بـ30% يجب أن
+                    # يقول ذلك صراحةً، لا أن يُعرض كخيار مكافئ.
+                    "is_primary": i == 0,
+                }
+                for i, e in enumerate(cmp_)
+            ]
+            payload["alternatives_n"] = len(cmp_)
+            if len(cmp_) == 1:
+                payload["alternatives_note"] = (
+                    "لا يوجد طريق بديل مختلف فعلاً بين هاتين النقطتين — "
+                    "أي ممر آخر يشارك هذا الطريق في معظم طوله."
+                )
+            return JSONResponse(payload)
+
         r = estimate_route(
             req.origin.lat, req.origin.lon,
             req.destination.lat, req.destination.lon,

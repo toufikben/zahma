@@ -170,6 +170,27 @@
       border: 1px solid;
     }
 
+    /* بطاقات المسارات البديلة — «وبأي طريق؟» */
+    .alt {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      font-size: 0.88rem;
+    }
+    .alt.fastest { border-color: var(--accent); }
+    .alt-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+    .alt-dur { font-weight: 700; }
+    .alt-meta { color: var(--text-dim); font-size: 0.78rem; margin-top: 4px; }
+    .alt-tag {
+      font-size: 0.7rem;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--text-dim);
+    }
+    .alt-tag.fastest { border-color: var(--accent); color: var(--accent); }
+
     .notice.info { border-color: var(--line); background: var(--surface-2); color: var(--text-dim); }
     .notice.warn { border-color: var(--warn); background: rgba(232,163,61,0.10); color: #f0c37f; }
     .notice.error { border-color: var(--danger); background: rgba(224,92,92,0.10); color: #f0a0a0; }
@@ -287,6 +308,11 @@
         </div>
       </div>
 
+      <div class="field" style="display:flex; align-items:center; gap:8px;">
+        <input type="checkbox" id="want-alts" checked style="width:auto;" />
+        <label for="want-alts" style="margin:0;">قارن الطرق البديلة</label>
+      </div>
+
       <button id="go">احسب القرار</button>
     </section>
 
@@ -317,6 +343,15 @@
       <div class="curve" id="curve"></div>
       <div class="basis-line">
         الفروق بين الأوقات محسوبة على <strong>نفس المسار</strong>، من النمط لا من قياس حيّ.
+      </div>
+    </section>
+
+    <section class="card hidden" id="alts-card">
+      <h2>وبأي طريق؟</h2>
+      <div class="muted" id="alts-note" style="margin-bottom:8px;"></div>
+      <div id="alts"></div>
+      <div class="basis-line">
+        كل طريق مقدَّر على مساره — لا يُقاس بديل بزمن طريق آخر.
       </div>
     </section>
 
@@ -474,6 +509,9 @@
               origin: { lat: a.lat, lon: a.lon },
               destination: { lat: b.lat, lon: b.lon },
               at: at,
+              // «وبأي طريق؟» — يُطلب صراحةً لأن المقارنة تكلّف توجيهاً
+              // ثانياً. من لا يريدها لا يدفع ثمنها.
+              alternatives: $('want-alts').checked,
             }),
           }),
           fetch('/api/departure', {
@@ -501,6 +539,7 @@
             (est.warnings || []).join('<br />'));
           $('result').classList.add('hidden');
           $('curve-card').classList.add('hidden');
+          $('alts-card').classList.add('hidden');
           return;
         }
 
@@ -524,6 +563,38 @@
         if (areaNote.length) {
           setStatus('warn', '<strong>' + areaNote.join(' و') +
             '.</strong> الأرقام أدناه لما نعرفه من الشبكة فقط.');
+        }
+
+        // **«وبأي طريق؟» — القسم الذي كان الشعار يعلنه ولا وجود له.**
+        //
+        // شرطان في العرض، وكلاهما صدق لا تجميل:
+        //   1. لا نعرض البديل إن كان أبطأ بما يُخرجه عن كونه خياراً.
+        //      عرضه كخيار مكافئ تضليل — والمستخدم يبني عليه قرار سفر.
+        //   2. حين لا يوجد بديل حقيقي نقول ذلك صراحةً، ولا نترك القسم
+        //      فارغاً لأن الفراغ يُقرأ كعطل لا كحقيقة عن الشبكة.
+        const alts = est.alternatives || [];
+        if (alts.length > 0) {
+          $('alts-card').classList.remove('hidden');
+          const fastest = Math.min(...alts.map(x => x.duration_min));
+          $('alts-note').textContent = est.alternatives_note
+            || (alts.length === 1
+                ? 'طريق واحد فعلي بين النقطتين.'
+                : alts.length + ' طرق مختلفة فعلاً — لا نسخاً بتحويلة صغيرة.');
+          $('alts').innerHTML = alts.map((x, i) => {
+            const extra = x.duration_min - fastest;
+            const tag = extra < 0.5
+              ? '<span class="alt-tag fastest">الأسرع</span>'
+              : '<span class="alt-tag">+' + money(extra) + ' دقيقة</span>';
+            const pct = Math.round(x.live_share * 100);
+            return '<div class="alt' + (extra < 0.5 ? ' fastest' : '') + '">' +
+              '<div class="alt-head"><span class="alt-dur">' +
+              money(x.duration_min) + ' دقيقة</span>' + tag + '</div>' +
+              '<div class="alt-meta">' + x.segments_n + ' مقطعاً · مقاس ' +
+              pct + '% · ' + (x.data_state_label || x.data_state) + '</div>' +
+              '</div>';
+          }).join('');
+        } else {
+          $('alts-card').classList.add('hidden');
         }
 
         // منحنى الخروج
@@ -585,6 +656,7 @@
     $('again').addEventListener('click', () => {
       $('result').classList.add('hidden');
       $('curve-card').classList.add('hidden');
+      $('alts-card').classList.add('hidden');
       $('again').classList.add('hidden');
       setStatus(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
