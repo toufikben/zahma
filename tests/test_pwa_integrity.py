@@ -226,3 +226,16 @@ def test_horizon_cap_matches_server_limit(script: str, html: str):
     m2 = re.search(r'id="horizon"[^>]*max="(\d+)"', html)
     assert m2, "حقل الأفق بلا سقف"
     assert int(m2.group(1)) == MAX_HORIZON_MIN, "سقف الحقل ≠ سقف الخادم"
+
+def test_alternative_shows_road_names_not_counts(script: str):
+    """الواجهة تعرض أسماء الطرق، وتقبل أن تقول «ممر بلا اسم».
+
+    البديل الذي يُوصف بعدد مقاطع لا يميّزه عن غيره: «317 مقطعاً» مقابل
+    «302» رقمان لا يعنيان شيئاً لمن يسأل «بأي طريق أمر؟». والاعتراف
+    بأن الممر بلا اسم أصح من اختراع وصف.
+    """
+    assert "alt-via" in script, "لا عرض لأسماء الطرق في بطاقة البديل"
+    assert "waypoints" in script, "قائمة الأسماء غير موصولة بالواجهة"
+    assert "ممر بلا اسم معروف" in script, (
+        "لا اعتراف بأن الممر قد يكون بلا اسم — سيُعرض فراغ"
+    )

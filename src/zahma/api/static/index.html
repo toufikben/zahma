@@ -182,6 +182,8 @@
     .alt-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
     .alt-dur { font-weight: 700; }
     .alt-meta { color: var(--text-dim); font-size: 0.78rem; margin-top: 4px; }
+/* اسم الطريق — أثقل من العدّ، لأنه هو معنى «بأي طريق؟» */
+.alt-via { margin-top: 2px; font-size: 0.9rem; line-height: 1.5; }
     .alt-tag {
       font-size: 0.7rem;
       padding: 1px 7px;
@@ -643,9 +645,15 @@
               ? '<span class="alt-tag fastest">الأسرع</span>'
               : '<span class="alt-tag">+' + money(extra) + ' دقيقة</span>';
             const pct = Math.round(x.live_share * 100);
+            // **اسم الطريق قبل عدّ المقاطع.** «317 مقطعاً» لا يقول للمستخدم
+            // طريقه؛ الاسم يقول. وحين لا اسم نعترف بذلك ولا نخترع وصفاً.
+            const via = (x.waypoints && x.waypoints.length)
+              ? x.waypoints.join(' ← ')
+              : 'ممر بلا اسم معروف في بياناتنا';
             return '<div class="alt' + (extra < 0.5 ? ' fastest' : '') + '">' +
               '<div class="alt-head"><span class="alt-dur">' +
               money(x.duration_min) + ' دقيقة</span>' + tag + '</div>' +
+              '<div class="alt-via">' + via + '</div>' +
               '<div class="alt-meta">' + x.segments_n + ' مقطعاً · مقاس ' +
               pct + '% · ' + (x.data_state_label || x.data_state) + '</div>' +
               '</div>';

@@ -109,3 +109,29 @@ def test_alternatives_agree_with_single_estimate(client):
     assert abs(single["duration_min"] - best["duration_min"]) < 1.0, (
         f"طلب مفرد {single['duration_min']} ضد {best['duration_min']} في المقارنة"
     )
+
+@pytest.mark.slow
+def test_alternatives_carry_road_names(client):
+    """كل بديل يحمل `waypoints` — والعقد يفرّق «لا اسم» عن «حقل غائب».
+
+    `waypoints: []` تعني «ممر بلا اسم معروف في بياناتنا»، وهذا صادق:
+    10.6% فقط من مقاطع الشبكة مسمّاة. الحقل الغائب كان سيعني «الواجهة
+    القديمة»، وهو فرق لا يراه المستخدم لكن يراه من يقرأ العقد.
+    """
+    r = client.post(
+        "/api/estimate",
+        json={"origin": KHEMIS, "destination": ALGER, "alternatives": True},
+    )
+    assert r.status_code == 200
+    alts = r.json()["alternatives"]
+    assert alts
+    for a in alts:
+        assert "waypoints" in a, "العقد لا يحمل أسماء الطرق"
+        assert isinstance(a["waypoints"], list)
+
+    # على هذا الزوج نعرف فعلياً أن الممرين مسمّيان ومختلفان — وهذا ما
+    # يجعل الفحص معنىً لا شكلًا.
+    named = [a for a in alts if a["waypoints"]]
+    assert named, "لا مسار واحد مسمّى على محور معروف الأسماء"
+    if len(named) >= 2:
+        assert named[0]["waypoints"] != named[1]["waypoints"]

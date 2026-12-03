@@ -205,6 +205,9 @@ class RouteEstimate:
     live_share: float = 0.0
     # عمر أقدم قياس حي استُخدم. `None` إذا لم يُستخدم أي قياس حي.
     oldest_live_age_min: float | None = None
+    # **أسماء الطرق التي يمرّ بها المسار** — جواب «بأي طريق؟» اسم لا عدّ.
+    # تُملأ في `compare_routes` لأنها تحتاج `seg_ids` قبل التقدير.
+    waypoints: list[str] = field(default_factory=list)
 
     @property
     def minutes(self) -> float:
@@ -1093,6 +1096,47 @@ def departure_curve(
     return out
 
 
+def route_waypoints(
+    seg_ids: list[int], max_names: int = 3, min_share: float = 0.08
+) -> list[str]:
+    """أسماء الطرق التي يمرّ بها المسار — «بأي طريق» بلا عدّ مقاطع.
+
+    **لماذا هذا موجود:** الواجهة كانت تصف البديل بـ«317 مقطعاً». رقم صحيح
+    تماماً ولا يقول للمستخدم شيئاً: لا أحد يعرف طريقه بعدد مقاطعه. السؤال
+    «بأي طريق؟» جوابه اسم الطريق، أو لا جواب.
+
+    **ولماذا ليس كل اسم:** 10.6% فقط من مقاطع الشبكة لها اسم (الطرق
+    الكبرى والمحاور، لا كل حيّ). نُرتّب الأسماء بالطول الذي تشغله على
+    المسار ونأخذ ما يتجاوز `min_share` منه — الطريق الذي يشكّل 3% من
+    الرحلة ليس معلَماً عليها. وإن لم يتجاوز أي اسم الحدّ نعيد قائمة
+    فارغة، والواجهة تقول «طريق بلا اسم معروف» بدل اختراع وصف.
+    """
+    if not seg_ids:
+        return []
+
+    with session_scope() as s:
+        rows = s.execute(
+            text(
+                """
+                SELECT COALESCE(NULLIF(name, ''), NULLIF(name_ar, '')) AS nm,
+                       sum(length_m) AS m
+                FROM segments
+                WHERE seg_id = ANY(:ids)
+                GROUP BY 1
+                HAVING COALESCE(NULLIF(name, ''), NULLIF(name_ar, '')) IS NOT NULL
+                """
+            ),
+            {"ids": seg_ids},
+        ).mappings().all()
+
+    total = sum(float(r["m"]) for r in rows)
+    if total <= 0:
+        return []
+    named = sorted(rows, key=lambda r: -float(r["m"]))
+    out = [r["nm"] for r in named if float(r["m"]) / total >= min_share]
+    return out[:max_names]
+
+
 def estimate_on_path(
     seg_ids: list[int],
     when: datetime,
@@ -1202,6 +1246,10 @@ def compare_routes(
         # طول المسار من الراوتر — معلومة لا يعرفها `estimate_on_path`
         # (هي تعمل على مقاطع فقط، لا على هندسة المسار).
         est.warnings = list(est.warnings)
+        # **«بأي طريق؟» — بأسماء الطرق، لا بعدد المقاطع.**
+        # «317 مقطعاً» رقم صحيح ولا يعرف المستخدم طريقه به. وهذه هي
+        # المعلومة التي تفصل بديلاً عن آخر في ذهن من يسأل.
+        est.waypoints = route_waypoints(p.seg_ids)
         out.append(est)
 
     # الأسرع أولاً. المسار الأساسي ليس مقدّساً: إن كان البديل أسرع

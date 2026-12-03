@@ -120,6 +120,10 @@ def _route_to_dict(r) -> dict[str, Any]:
         "incident_penalty": float(r.incident_penalty),
         "warnings": list(r.warnings),
         "segments_n": len(r.segments),
+        # **«بأي طريق؟» — أسماء الطرق لا عدد المقاطع.**
+        # قائمة فارغة تعني «لا اسم معروف لهذا الممر»، لا «عطل»: 10.6% فقط
+        # من مقاطع الشبكة مسمّاة. الواجهة تقول ذلك صراحةً.
+        "waypoints": list(r.waypoints),
     }
 
 
