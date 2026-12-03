@@ -48,6 +48,11 @@ target-version = "py311"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
+# `slow`: اختبارات توجيه حقيقية على 779,931 مقطعاً — دقائق لا ثوانٍ.
+# تُشغَّل في CI (التكامل) وفي التحقق قبل الدفع، لا في كل تعديل.
+markers = [
+    "slow: اختبار طويل يحتاج الشبكة المبنية وقاعدة البيانات",
+]
 filterwarnings = [
     "ignore::DeprecationWarning:pytest_asyncio.*",
 ]

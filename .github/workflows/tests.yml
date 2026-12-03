@@ -162,6 +162,7 @@ jobs:
           python -m pytest tests/test_topology.py tests/test_router.py \
             tests/test_resilience.py tests/test_forecast_live_window.py \
             tests/test_provenance_label.py tests/test_load_preserves_measurements.py \
+            tests/test_search_finds_hubs.py tests/test_all_places_routable.py \
             -v --tb=short
 
       - name: End-to-end prediction
