@@ -132,3 +132,53 @@ def test_no_deadline_has_no_reason(client):
     j = _departure(client)
     assert j["latest_departure"] is None
     assert j["latest_departure_reason"] is None
+
+
+@pytest.mark.slow
+def test_times_are_always_algiers_regardless_of_input_offset(client):
+    """التوقيت المُعاد بتوقيت الجزائر، مهما أرسل العميل.
+
+    العطل المقاس: الواجهة ترسل `at` بصيغة `...Z` (من `toISOString()`),
+    والخادم يعيد `depart_at` بنفس المنطقة `+00:00`. والواجهة تقتطع النص:
+
+        أُدخل 07:30 → أُرسل 06:30Z → أُعيد «06:30+00:00» → عُرض 06:30
+
+    كل ساعة في التطبيق كانت متأخرة ساعة كاملة عن ساعة المستخدم. تطبيق
+    يعطي مواعيد بتوقيت آخر أسوأ من تطبيق لا يعطي مواعيد.
+
+    الاختبار يرسل نفس اللحظة بصيغتين مختلفتين ويطلب نفس العرض: التوحيد
+    في الخادم لأن العميل ليس مصدر الحقيقة للتوقيت.
+    """
+    z = _departure(client, at="2026-12-03T06:00:00.000Z")
+    plus = _departure(client, at="2026-12-03T07:00:00+01:00")
+
+    assert z["options"][0]["depart_at"] == plus["options"][0]["depart_at"], (
+        "نفس اللحظة بصيغتين أعطت عرضين مختلفين — عطل التوقيت عاد"
+    )
+    # وللدقة: 07:00 بتوقيت الجزائر، لا 06:00
+    assert z["options"][0]["depart_at"].startswith("2026-12-03T07:00"), (
+        f"العرض {z['options'][0]['depart_at']} — يجب أن يكون بتوقيت الجزائر"
+    )
+    # والإزاحة معلنة صراحةً، والواجهة تقتطع النص فهي لا تقرأ الإزاحة
+    assert z["options"][0]["depart_at"].endswith("+01:00")
+
+
+@pytest.mark.slow
+def test_deadline_echo_is_algiers_too(client):
+    """حقل `deadline` في الرد بتوقيت الجزائر أيضاً.
+
+    خلل التوقيت لو بقي هنا وحده لقال المستخدم «لماذا الوقت صحيح في
+    المنحنى وخاطئ في الموعد؟» — وهو أسوأ من الخطأ الشامل.
+    """
+    j = _departure(
+        client,
+        at="2026-12-03T06:00:00.000Z",
+        deadline="2026-12-03T11:00:00.000Z",
+    )
+    ld = j["latest_departure"]
+    assert ld is not None, "لا خروج صالح في هذا النافذة — الاختبار لا يفحص شيئاً"
+    # الموعد نفسه يُعاد بتوقيت الجزائر، لا بتوقيت الطلب
+    assert ld["deadline"].startswith("2026-12-03T12:00")
+    assert ld["deadline"].endswith("+01:00")
+    assert ld["depart_at"].endswith("+01:00")
+    assert ld["arrive_at"].endswith("+01:00")

@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
@@ -125,6 +126,30 @@ def _route_to_dict(r) -> dict[str, Any]:
         # من مقاطع الشبكة مسمّاة. الواجهة تقول ذلك صراحةً.
         "waypoints": list(r.waypoints),
     }
+
+
+ALGIERS = ZoneInfo("Africa/Algiers")
+
+
+def _algiers_iso(dt: datetime) -> str:
+    """الوقت كما يقرأه المستخدم على ساعته — بتوقيت الجزائر دائماً.
+
+    **العطل الذي منع هذا:** الواجهة ترسل `at` بصيغة `...Z` (من
+    `Date.toISOString()`)، والخادم يعيد `depart_at` بنفس المنطقة
+    (`+00:00`). والواجهة تقتطع النص: `depart_at.slice(11, 16)`.
+
+        أُدخل 07:30  →  أُرسل 06:30Z  →  أُعيد «06:30+00:00»  →  عُرض 06:30
+
+    كل ساعة في التطبيق كانت **متأخرة ساعة كاملة** عن ساعة المستخدم:
+    المنحنى يبدأ 06:30 لمن كتب 07:30، و«الأفضل: اخرج 10:45» تعني
+    11:45. تطبيق يعطي مواعيد بتوقيت آخر أسوأ من تطبيق لا يعطي مواعيد.
+
+    التوحيد في الخادم لا في الواجهة: العرض يجب أن يكون بتوقيت واحد
+    مهما أرسل العميل — والعميل ليس مصدر الحقيقة للتوقيت.
+    """
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(ALGIERS).isoformat(timespec="minutes")
 
 
 # ============================================================
@@ -352,8 +377,8 @@ def departure(req: DepartureRequest) -> JSONResponse:
 
     opts = [
         {
-            "depart_at": o.depart_at.isoformat(timespec="minutes"),
-            "arrive_at": o.arrive_at.isoformat(timespec="minutes"),
+            "depart_at": _algiers_iso(o.depart_at),
+            "arrive_at": _algiers_iso(o.arrive_at),
             "duration_min": round(o.duration_s / 60, 1),
             "duration_p90_min": round(o.duration_p90_s / 60, 1),
             "confidence": round(float(o.confidence), 3),
@@ -399,7 +424,7 @@ def departure(req: DepartureRequest) -> JSONResponse:
             "options": opts,
             "best": (
                 {
-                    "depart_at": best.depart_at.isoformat(timespec="minutes"),
+                    "depart_at": _algiers_iso(best.depart_at),
                     "duration_min": round(best.duration_s / 60, 1),
                     "saving_vs_now_min": round(
                         (curve[0].duration_s - best.duration_s) / 60, 1
@@ -423,14 +448,14 @@ def departure(req: DepartureRequest) -> JSONResponse:
             # «آخر موعد خروج».
             "latest_departure": (
                 {
-                    "depart_at": late.depart_at.isoformat(timespec="minutes"),
-                    "arrive_at": late.arrive_at.isoformat(timespec="minutes"),
+                    "depart_at": _algiers_iso(late.depart_at),
+                    "arrive_at": _algiers_iso(late.arrive_at),
                     "duration_min": round(late.duration_s / 60, 1),
                     "duration_p90_min": round(late.duration_p90_s / 60, 1),
                     "confidence": round(float(late.confidence), 3),
                     "data_state": late.data_state,
                     "data_state_label": _state_payload(late.data_state),
-                    "deadline": req.deadline.isoformat(timespec="minutes")
+                    "deadline": _algiers_iso(req.deadline)
                     if req.deadline
                     else None,
                     # **p90 لا p50 — وهذا اختيار مقصود.** المستخدم يفضّل
