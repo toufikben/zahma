@@ -641,26 +641,36 @@
         //      عرضه كخيار مكافئ تضليل — والمستخدم يبني عليه قرار سفر.
         //   2. حين لا يوجد بديل حقيقي نقول ذلك صراحةً، ولا نترك القسم
         //      فارغاً لأن الفراغ يُقرأ كعطل لا كحقيقة عن الشبكة.
-        const alts = est.alternatives || [];
-        if (alts.length > 0) {
+        //
+        // **والأساسي ليس «بديلاً».** كان يُعرض صفاً أول في البطاقة،
+        // فيقرأ المستخدم «طريقان مختلفان» وهما طريق واحد: الرقم نفسه
+        // (140.5) والأسماء نفسها (Autoroute Est-Ouest ← Nord-Sud).
+        // البطاقة التي تعيد له ما فوقها لا تجيب «بأي طريق» بل تكرّر
+        // الجواب وتسمّيه خياراً. الأساسي معلوم من البطاقة أعلاه؛
+        // فالبدائل هنا هي ما عدا الأول.
+        const alts = (est.alternatives || []).filter(x => !x.is_primary);
+        if (!est.alternatives) {
+          // لم يُطلب السؤال: لا بطاقة ولا رسالة. عرض «لا بديل» هنا
+          // يُلبس «لم أسأل» ثوب «سألت فلم أجد».
+          $('alts-card').classList.add('hidden');
+        } else if (alts.length > 0) {
           $('alts-card').classList.remove('hidden');
-          const fastest = Math.min(...alts.map(x => x.duration_min));
-          $('alts-note').textContent = est.alternatives_note
-            || (alts.length === 1
-                ? 'طريق واحد فعلي بين النقطتين.'
-                : alts.length + ' طرق مختلفة فعلاً — لا نسخاً بتحويلة صغيرة.');
-          $('alts').innerHTML = alts.map((x, i) => {
+          const fastest = Math.min(
+            ...est.alternatives.map(x => x.duration_min)
+          );
+          $('alts-note').textContent = alts.length === 1
+            ? 'بديل واحد فعلي — بالإضافة إلى الطريق أعلاه.'
+            : alts.length + ' بدائل فعلية — بالإضافة إلى الطريق أعلاه.';
+          $('alts').innerHTML = alts.map(x => {
             const extra = x.duration_min - fastest;
-            const tag = extra < 0.5
-              ? '<span class="alt-tag fastest">الأسرع</span>'
-              : '<span class="alt-tag">+' + money(extra) + ' دقيقة</span>';
+            const tag = '<span class="alt-tag">+' + money(extra) + ' دقيقة</span>';
             const pct = Math.round(x.live_share * 100);
             // **اسم الطريق قبل عدّ المقاطع.** «317 مقطعاً» لا يقول للمستخدم
             // طريقه؛ الاسم يقول. وحين لا اسم نعترف بذلك ولا نخترع وصفاً.
             const via = (x.waypoints && x.waypoints.length)
               ? x.waypoints.join(' ← ')
               : 'ممر بلا اسم معروف في بياناتنا';
-            return '<div class="alt' + (extra < 0.5 ? ' fastest' : '') + '">' +
+            return '<div class="alt">' +
               '<div class="alt-head"><span class="alt-dur">' +
               money(x.duration_min) + ' دقيقة</span>' + tag + '</div>' +
               '<div class="alt-via">' + via + '</div>' +
@@ -669,7 +679,13 @@
               '</div>';
           }).join('');
         } else {
-          $('alts-card').classList.add('hidden');
+          // **لا بديل ⇒ نقول ذلك، ولا نُخفي البطاقة بصمت.**
+          // الإخفاء يجعل «بأي طريق؟» يبدو سؤالاً لا وجود له في التطبيق.
+          $('alts-card').classList.remove('hidden');
+          $('alts').innerHTML = '';
+          $('alts-note').textContent = est.alternatives_note
+            || 'لا طريق بديل مختلف فعلاً — أي ممر آخر يشارك هذا الطريق ' +
+               'في معظم طوله.';
         }
 
         // **«متى أخرج كي أصل قبل الموعد؟» — الجواب أو الاعتراف بالجهل.**

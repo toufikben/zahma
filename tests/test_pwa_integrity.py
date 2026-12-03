@@ -282,3 +282,22 @@ def test_departure_failure_is_not_reported_as_ignorance(script: str):
     assert "!depOk" in script or "depOk" in script
     # الرسالة يجب أن تنسب العطل إلينا لا إلى الطريق
     assert "خلل عندنا" in script, "الرسالة تُلبس العطل ثوب جهلنا بالبيانات"
+
+
+def test_primary_route_is_not_shown_as_an_alternative(script: str):
+    """البطاقة لا تعيد عرض المسار الأساسي كأنه بديل.
+
+    العطل المقاس: Khemis ← Alger أعاد بديلين، أولهما 140.5 دقيقة بنفس
+    أسماء المسار الأساسي («Autoroute Est-Ouest ← Autoroute Nord-Sud»)
+    (المسار الأساسي نفسه). النص قال «طريقان مختلفان فعلاً» — وطريق
+    واحد معروض مرتين. البطاقة التي تكرّر ما فوقها لا تجيب «بأي طريق».
+    """
+    assert "!x.is_primary" in script, (
+        "الواجهة تعرض الأساسي ضمن البدائل — رقم مكرر يُقرأ كخيار"
+    )
+    # ونصّ العدد لا يجوز أن يبقي «طرق مختلفة فعلاً» بعد الفلترة:
+    # صياغته القديمة كانت تعدّ الأساسي بديلاً.
+    assert "طرق مختلفة فعلاً" not in script
+    assert "بالإضافة إلى الطريق أعلاه" in script, (
+        "لا صلة لغوية بين البطاقة والمسار الأساسي فوقها"
+    )

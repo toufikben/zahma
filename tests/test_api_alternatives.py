@@ -111,6 +111,35 @@ def test_alternatives_agree_with_single_estimate(client):
     )
 
 @pytest.mark.slow
+def test_no_alternative_duplicates_the_primary(client):
+    """لا بديل بنفس مدة الأساسي ونفس أسماء طريقه.
+
+    العطل المقاس: الرد حمل بديلين، أولهما 140.5 دقيقة وأسماء
+    «Autoroute Est-Ouest ← Autoroute Nord-Sud» — أي المسار الأساسي
+    نفسه. `compare_routes` تفرزه أولاً لأنه الأسرع، فيصل إلى الواجهة
+    صفاً أول. الرقم يمرّر أي فحص «هل البديل موجود»، لكنه لا يميّز
+    شيئاً، ولا وجود لبديل حقيقي حينها إلا الثاني.
+    """
+    d = client.post(
+        "/api/estimate",
+        json={"origin": KHEMIS, "destination": ALGER, "alternatives": True},
+    ).json()
+    alts = d["alternatives"]
+    primary = [a for a in alts if a["is_primary"]]
+    assert len(primary) == 1
+    p = primary[0]
+    for a in alts:
+        if a is p:
+            continue
+        same_time = abs(a["duration_min"] - p["duration_min"]) < 0.6
+        same_route = a["waypoints"] == p["waypoints"] and a["waypoints"]
+        assert not (same_time and same_route), (
+            f"بديل مكرر: {a['duration_min']} دقيقة و{a['waypoints']} — "
+            "هذا هو الأساسي لا بديلاً عنه"
+        )
+
+
+@pytest.mark.slow
 def test_alternatives_carry_road_names(client):
     """كل بديل يحمل `waypoints` — والعقد يفرّق «لا اسم» عن «حقل غائب».
 
