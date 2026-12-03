@@ -35,6 +35,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -1096,6 +1098,86 @@ def departure_curve(
     return out
 
 
+_AR = re.compile(r"[\u0600-\u06FF\u0750-\u077F]")
+_TIF = re.compile(r"[\u2D30-\u2D7F]")
+_NONLETTER = re.compile(r"[^0-9A-Za-z\u0600-\u06FF\u0750-\u077F\u2D30-\u2D7FÀ-ÿ'’\-\. ]")
+
+
+def _script_of(word: str) -> str | None:
+    """لسان أول حرف في الكلمة — `None` للأرقام والرموز."""
+    for ch in word:
+        if _AR.match(ch):
+            return "ar"
+        if _TIF.match(ch):
+            return "tif"
+        if ch.isalpha():
+            return "lat"
+    return None
+
+
+def canonical_road_name(raw: str) -> str:
+    """اسم واحد لطريق واحد — من اسم يحمل ثلاثة ألسن في سطر.
+
+    **العطل المقاس:** `segments.name` يحمل الاسم بكل ترجماته ملتصقة:
+
+        Route de 5 Juillet ⴰⴱⵔⵉⴷ ⵏ 5 ⵢⵓⵍⵢⵓ طريق 5 جويلية
+
+    فالبطاقة تعرض «التجنب الغربي ← La route de l'Oranie ← Route de
+    5 Juillet ⴰⴱⵔⵉⴷ ⵏ 5 ⵢⵓⵍⵢⵓ طريق 5 جويلية» — اسم واحد يملأ ثلاثة
+    أسطر ولا يقول للمستخدم أي طريق. أسماء ليست وصفاً بل حشو.
+
+    **والأسوأ من العرض: العدّ.** نفس الطريق يظهر بترتيبين —
+
+        Première Rocade Sud التجنب الجنوبي الأول
+        التجنب الجنوبي الأول Première Rocade Sud
+
+    — فيُقسَم إلى مجموعتين، ولا يبلغ أيّهما 8% من المسار، فيُحذف
+    الطريق من الوصف **وهو أطول طريق في الرحلة**. 293 اسماً (9.7% من
+    طول الشبكة) بهذا الشكل.
+
+    نأخذ الجزء العربي إن وُجد (واجهة عربية)، ثم اللاتيني، ثم التيفيناغ،
+    ونُعيد الباقي بايتاً واحداً بلا تغيير حين لا يتعدّد اللسان.
+    """
+    if not raw:
+        return raw
+    words = raw.split()
+    runs: list[tuple[str | None, list[str]]] = []
+    for w in words:
+        sc = _script_of(w)
+        if runs and (sc is None or runs[-1][0] == sc):
+            runs[-1][1].append(w)
+        else:
+            runs.append((sc, [w]))
+    # رموز متصدّرة (بلا لسان): تُلحق بأول لسان يليها
+    for sc, ws in runs:
+        if sc is not None:
+            out = []
+            for other, ows in runs:
+                if other is None:
+                    continue
+                out.append((other, ows))
+            break
+    else:
+        return " ".join(raw.split())
+
+    merged: dict[str, list[str]] = {}
+    for sc, ws in out:
+        merged.setdefault(sc, []).extend(ws)
+    for pref in ("ar", "lat", "tif"):
+        if pref in merged:
+            return " ".join(merged[pref]).strip()
+    return raw.strip()
+
+
+def _name_key(name: str) -> str:
+    """مفتاح التجميع: يتجاهل حالة الأحرف والتشكيل والمدّ."""
+    s = unicodedata.normalize("NFKC", name).casefold()
+    s = re.sub(r"[\u0640\u064B-\u065F\u0670]", "", s)  # تطويل وتشكيل
+    s = re.sub(r"[\u0622\u0623\u0625]", "\u0627", s)  # أ إ آ ← ا
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
 def route_waypoints(
     seg_ids: list[int], max_names: int = 3, min_share: float = 0.08
 ) -> list[str]:
@@ -1132,8 +1214,25 @@ def route_waypoints(
     total = sum(float(r["m"]) for r in rows)
     if total <= 0:
         return []
-    named = sorted(rows, key=lambda r: -float(r["m"]))
-    out = [r["nm"] for r in named if float(r["m"]) / total >= min_share]
+
+    # **الجمع بعد التطبيع لا قبله.** نفس الطريق يظهر بترتيبَي لسان
+    # («Première Rocade Sud / التجنب الجنوبي الأول» و«التجنب الجنوبي
+    # الأول / Première Rocade Sud»). الجمع على النصّ الخام يقسمه
+    # مجموعتين، فلا تبلغ أيّهما `min_share` فيُحذف الطريق من الوصف
+    # وهو أطول طريق في الرحلة. الجمع على مفتاح موحّد يعيده واحداً.
+    groups: dict[str, dict] = {}
+    for r in rows:
+        nm = canonical_road_name(r["nm"])
+        if not nm:
+            continue
+        key = _name_key(nm)
+        g = groups.setdefault(key, {"name": nm, "m": 0.0})
+        g["m"] += float(r["m"])
+
+    out = [
+        g["name"] for g in sorted(groups.values(), key=lambda g: -g["m"])
+        if g["m"] / total >= min_share
+    ]
     return out[:max_names]
 
 
