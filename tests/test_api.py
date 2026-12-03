@@ -200,6 +200,31 @@ class TestDepartureHonesty:
         assert j["options"] == []
         assert j["best"] is None
 
+    def test_departure_engine_failure_is_503(self, monkeypatch):
+        """فشل حساب المنحنى 503 صريح — لا `routable:false` يُقرأ كجهلنا.
+
+        كان هذا الفرع موجوداً في الخادم بلا اختبار، والواجهة لا تفحص
+        رمزه: 503 يُترجم إلى «لا نعرف هذه الرحلة» فيتوقف المستخدم عن
+        محاولة كانت ستنجح. الاختبار يثبّت الطرفين: الخادم يقول 503،
+        والواجهة (`test_pwa_integrity`) تفحص الرمز.
+        """
+
+        def boom(*a: Any, **k: Any):
+            raise RuntimeError("db down")
+
+        monkeypatch.setattr("zahma.predict.engine.departure_curve", boom)
+        r = client.post(
+            "/api/departure",
+            json={
+                "origin": {"lat": 36.5, "lon": 2.5},
+                "destination": {"lat": 36.7, "lon": 3.0},
+            },
+        )
+        assert r.status_code == 503
+        assert r.json()["detail"]["error"] == "engine_unavailable"
+        # ولا حقل `routable` في الرد: لا شيء يُقرأ كحكم على الطريق
+        assert "routable" not in r.json()
+
     def test_horizon_is_capped(self):
         """أفق 100 يوم مرفوض — الحد معلن."""
         r = client.post(

@@ -14,7 +14,7 @@
 // بلا أي خطأ يظهر. إصلاحات الصدق في التسمية لم تكن تصل إليه أصلاً.
 //
 // القاعدة: أي تعديل على `index.html` أو أيقونة يستوجب رفع الرقم هنا.
-const CACHE = 'zahma-shell-v7';
+const CACHE = 'zahma-shell-v8';
 
 const SHELL = [
   '/',
