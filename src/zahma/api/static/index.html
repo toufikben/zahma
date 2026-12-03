@@ -223,6 +223,8 @@
     .suggest button:last-child { border-bottom: 0; }
     .suggest button:hover { background: var(--surface); }
     .suggest .why { color: var(--text-dim); font-size: 0.75rem; }
+    /* شرح مساعد تحت الحقل — ليس placeholder ولا خطأ، فليكن هادئاً */
+    .field > .why { color: var(--text-dim); font-size: 0.75rem; line-height: 1.7; }
 
     input[type="search"] {
       width: 100%;
@@ -309,8 +311,13 @@
       </div>
 
       <div class="field">
-        <label for="deadline">أو: يجب أن أصل قبل (اختياري)</label>
+        <label for="deadline">ويجب أن أصل قبل (اختياري)</label>
         <input type="time" id="deadline" />
+        <div class="why" style="margin-top:6px;">
+          يُستخدم مع وقت الخروج لا بدلاً منه: وقت الخروج يحدّد أول
+          الاحتمالات، والموعد يحدّد آخرها. نوسّع الأفق تلقائياً حتى
+          <span class="mono">6 ساعات</span> لتغطيته؛ وما بعدها نقول إننا لا نعرف.
+        </div>
       </div>
 
       <div class="field" style="display:flex; align-items:center; gap:8px;">
@@ -511,7 +518,6 @@
       setStatus(null);
 
       const at = todayAlgiersIso($('at').value || localTimeValue());
-      const horizon = Number($('horizon').value) || 180;
 
       // **«وصلني قبل 08:00» — يُرسَل فقط إن أدخله المستخدم."""
       // الموعد ليس وقت خروج، بل قيد على الوصول. خلطهما في حقل واحد
@@ -521,6 +527,27 @@
       // وتعني صباح الغد؛ إرسالها كموعد قبل ساعة يجعل المنحنى يجيب عن
       // سؤال لم يسأله أحد.
       const deadline = dlRaw ? todayAlgiersIso(dlRaw, true) : null;
+
+      // **الأفق يتوسّع ليشمل الموعد.**
+      //
+      // كل وعد في هذه الواجهة يجب أن يكون قابلاً للوفاء. كانت التلميحة
+      // تقول «وسّع الأفق» بينما الأفق الافتراضي 3 ساعات وموعد المستخدم
+      // بعد 5 — فيحصل على «لا نعرف» وهو لم يخطئ في شيء. توسيع صامت
+      // أفضل من مطالبة المستخدم بفهم آلة حالتنا الداخلية.
+      //
+      // السقف مأخوذ من الخادم (`max=360`) لا مخترعاً هنا: طلب أفق 720
+      // يعيد 422، وهو خطأ عميل لا رسالة صدق.
+      const HORIZON_MAX = 360;
+      let horizon = Number($('horizon').value) || 180;
+      if (deadline) {
+        const need = Math.ceil(
+          (new Date(deadline).getTime() - new Date(at).getTime()) / 60000
+        );
+        if (need > horizon) {
+          horizon = Math.min(HORIZON_MAX, Math.ceil(need / 15) * 15);
+          $('horizon').value = horizon;
+        }
+      }
 
       try {
         const [estRes, depRes] = await Promise.all([
@@ -563,6 +590,13 @@
           $('result').classList.add('hidden');
           $('curve-card').classList.add('hidden');
           $('alts-card').classList.add('hidden');
+          // **جواب الرحلة السابقة لا يبقى على الشاشة.**
+          // كان `deadline-box` يُخفى فقط حين لا موعد في *هذا* الطلب.
+          // فرحلة غير قابلة للتوجيه بعد رحلة ناجحة تُبقي «اخرج 07:23»
+          // معلّقاً تحت رسالة «لا نعرف هذه الرحلة» — رقمان متناقضان
+          // في نفس الشاشة، والأول لرحلة أخرى.
+          $('deadline-box').classList.add('hidden');
+          $('again').classList.remove('hidden');
           return;
         }
 

@@ -154,3 +154,75 @@ def test_deadline_box_admits_ignorance(script: str):
         "الواجهة لا تعترف بالجهل حين لا يغطي المنحنى الموعد"
     )
     assert "latest_departure" in script, "جواب الموعد غير موصول بالواجهة"
+
+# --------------------- أخطاء الواجهة التي لا تظهر كأخطاء ---------------------
+
+def test_unroutable_hides_previous_deadline_answer(script: str):
+    """رحلة فاشلة لا تُبقي جواب الرحلة السابقة معلّقاً.
+
+    العطل: `deadline-box` كان يُخفى فقط حين لا موعد في الطلب الحالي. فرحلة
+    غير قابلة للتوجيه بعد رحلة ناجحة تُبقي «اخرج 07:23» تحت رسالة «لا نعرف
+    هذه الرحلة» — رقمان متناقضان في نفس الشاشة، والأول لرحلة أخرى.
+    """
+    # المقطع بين فحص routable و`return` يجب أن يخفي الصندوق
+    m = re.search(
+        r"if \(!est\.routable\)\s*\{(.*?)return;", script, re.S
+    )
+    assert m, "لم أجد فرع «لا نعرف هذه الرحلة»"
+    branch = m.group(1)
+    assert "deadline-box" in branch, (
+        "الفرع لا يخفي جواب الموعد — سيبقى جواب رحلة سابقة على الشاشة"
+    )
+
+
+def test_deadline_label_is_not_either_or(html: str):
+    """«أو:» تنفي الجمع، والحقلان يُستخدمان معاً.
+
+    الحقل يُرسَل مع `at` في نفس الطلب. تسميته «أو» تُوهم المستخدم بأنه
+    doit يختار، فيتوقف عن إدخال وقت الخروج — فيُحسب المنحنى من الآن لا من
+    الوقت الذي ينوي الخروج فيه.
+    """
+    assert 'for="deadline"' in html
+    m = re.search(r'<label for="deadline">(.*?)</label>', html, re.S)
+    assert m, "لا تسمية لحقل الموعد"
+    label = m.group(1)
+    assert not label.strip().startswith("أو"), (
+        "التسمية تبدأ بـ«أو» بينما الحقلان يُستخدمان معاً"
+    )
+    # وشرح صريح للعلاقة بينهما
+    assert "مع وقت الخروج لا بدلاً منه" in html or "لا بدلاً منه" in html, (
+        "لا شرح يبيّن أن الموعد قيد إضافي لا بديل"
+    )
+
+
+def test_horizon_expands_to_cover_deadline(script: str):
+    """الوعد في التلميحة («وسّع الأفق») يجب أن يُنفَّذ آلياً.
+
+    المستخدم طلب «أصل قبل 11:00» ووقت الخروج 07:00: الأفق الافتراضي 180
+    دقيقة لا يبلغ الموعد، فيحصل على «لا نعرف» رغم أنه لم يخطئ. التوسيع
+    الصامت أفضل من إلزامه بفهم آلة الحالة الداخلية.
+    """
+    assert "HORIZON_MAX" in script, "لا سقف أفقي في الواجهة"
+    m = re.search(r"if \(need > horizon\)(.*?)\n\s*\}", script, re.S)
+    assert m, "لا توسيع للأفق ليغطي الموعد"
+    assert "$('horizon').value" in m.group(1), (
+        "الأفق المحسوب لا يُكتب في الحقل — المستخدم يرى رقماً والخادم يتلقى آخر"
+    )
+
+
+def test_horizon_cap_matches_server_limit(script: str, html: str):
+    """سقف الواجهة = سقف الخادم، وإلا صار الطلب 422.
+
+    طلب أفق 720 يعيد 422 «خطأ عميل» — رسالة تقنية لا صدق. الحدّان يجب أن
+    يتطابقا، و`max` في HTML هو النسخة المعروضة من `MAX_HORIZON_MIN`.
+    """
+    from zahma.api.app import MAX_HORIZON_MIN
+
+    m = re.search(r"const HORIZON_MAX = (\d+)", script)
+    assert m, "لا ثابت سقف أفقي في الواجهة"
+    assert int(m.group(1)) == MAX_HORIZON_MIN, (
+        f"سقف الواجهة {m.group(1)} ≠ سقف الخادم {MAX_HORIZON_MIN}"
+    )
+    m2 = re.search(r'id="horizon"[^>]*max="(\d+)"', html)
+    assert m2, "حقل الأفق بلا سقف"
+    assert int(m2.group(1)) == MAX_HORIZON_MIN, "سقف الحقل ≠ سقف الخادم"
