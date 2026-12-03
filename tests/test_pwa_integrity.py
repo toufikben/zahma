@@ -301,3 +301,22 @@ def test_primary_route_is_not_shown_as_an_alternative(script: str):
     assert "بالإضافة إلى الطريق أعلاه" in script, (
         "لا صلة لغوية بين البطاقة والمسار الأساسي فوقها"
     )
+
+
+def test_time_fields_echo_what_the_app_understood(script: str, html: str):
+    """حقل `type=time` يعرض بصيغة نظام المتصفح، فنقول ما فهمناه.
+
+    على جهاز لغته en-US يعرض `09:04 PM` رغم `lang="ar"`. لا نستطيع
+    إجبار المتصفح على 24 ساعة، وعليه فكتابة «08:00» تحتمل صباحاً أو
+    مساءً — خطر على *موعد* لا مظهر. السطر تحت الحقل هو المرجع.
+
+    والاختبار يفحص أن الساعات الحرجة مُسمّاة بما لا يحتمل: «12:15
+    صباحاً» تُقرأ ظهراً عند بعض القرّاء، فصارت «بعد منتصف الليل».
+    """
+    assert 'id="at-echo"' in html and 'id="deadline-echo"' in html
+    assert "syncTimeEcho" in script
+    assert "بتوقيت الجزائر" in script
+    for phrase in ("بعد منتصف الليل", "قبل الفجر", "ظهراً", "ليلاً"):
+        assert phrase in script, f"الساعة الحرجة «{phrase}» غير مسمّاة صراحةً"
+    # ولا «صباحاً» وحدها تغطّي 00:15 — وهذا هو العطل اللغوي نفسه
+    assert "h < 4 ? " not in script

@@ -304,7 +304,8 @@
       <div class="row field">
         <div>
           <label for="at">وقت الخروج</label>
-          <input type="time" id="at" />
+          <input type="time" id="at" lang="ar-DZ" />
+          <div class="why" id="at-echo"></div>
         </div>
         <div>
           <label for="horizon">أفق (دقيقة)</label>
@@ -314,7 +315,8 @@
 
       <div class="field">
         <label for="deadline">ويجب أن أصل قبل (اختياري)</label>
-        <input type="time" id="deadline" />
+        <input type="time" id="deadline" lang="ar-DZ" />
+        <div class="why" id="deadline-echo"></div>
         <div class="why" style="margin-top:6px;">
           يُستخدم مع وقت الخروج لا بدلاً منه: وقت الخروج يحدّد أول
           الاحتمالات، والموعد يحدّد آخرها. نوسّع الأفق تلقائياً حتى
@@ -403,6 +405,42 @@
       // Africa/Algiers = UTC+1 بلا توقيت صيفي
       const d = new Date(now.getTime() + 60 * 60 * 1000);
       return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+    }
+
+    // **حقل `type=time` يعرض بصيغة نظام المتصفح لا بلغة الصفحة.**
+    //
+    // على جهاز لغته en-US يعرض `09:04 PM`، وعليه فكتابة «08:00» تحتمل
+    // صباحاً أو مساءً — خطر على *موعد* لا مظهر. لا نستطيع إجبار المتصفح
+    // على عرض 24 ساعة، لكن نستطيع أن نقول صراحةً ما فهمناه. السطر تحت
+    // الحقل هو المرجع، لا الصيغة التي يرسمها النظام.
+    function hhmmToArabic(hhmm) {
+      if (!hhmm) return '';
+      const [h, m] = hhmm.split(':').map(Number);
+      // **«12:15 صباحاً» غامضة.** من يقرأ «صباحاً» قد يفهم ظهراً.
+      // نسمّي الساعات الستّ الأولى بما لا يحتمل: «بعد منتصف الليل»
+      // و«قبل الفجر» — والفرق هنا قرار سفر لا تفصيل لغوي.
+      let period;
+      if (h < 4) period = 'بعد منتصف الليل';
+      else if (h < 6) period = 'قبل الفجر';
+      else if (h < 12) period = 'صباحاً';
+      else if (h === 12) period = 'ظهراً';
+      else if (h < 17) period = 'بعد الظهر';
+      else if (h < 20) period = 'مساءً';
+      else period = 'ليلاً';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return h12 + ':' + String(m).padStart(2, '0') + ' ' + period +
+        ' (بتوقيت الجزائر)';
+    }
+
+    function syncTimeEcho() {
+      const at = $('at').value;
+      $('at-echo').textContent = at ? 'نحسب الخروج الساعة ' + hhmmToArabic(at) : '';
+      const dl = $('deadline').value;
+      $('deadline-echo').textContent = dl
+        ? 'نحسب الوصول قبل ' + hhmmToArabic(dl) +
+          (todayAlgiersIso(dl, true).slice(0, 10) !== todayAlgiersIso(at || localTimeValue()).slice(0, 10)
+            ? ' — غداً' : '')
+        : '';
     }
 
     function todayAlgiersIso(hhmm, rollToTomorrow) {
@@ -821,6 +859,9 @@
     });
 
     $('at').value = localTimeValue();
+    syncTimeEcho();
+    $('at').addEventListener('input', syncTimeEcho);
+    $('deadline').addEventListener('input', syncTimeEcho);
     loadPlaces();
 
     if ('serviceWorker' in navigator) {
