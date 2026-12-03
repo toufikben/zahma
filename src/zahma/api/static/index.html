@@ -308,6 +308,11 @@
         </div>
       </div>
 
+      <div class="field">
+        <label for="deadline">أو: يجب أن أصل قبل (اختياري)</label>
+        <input type="time" id="deadline" />
+      </div>
+
       <div class="field" style="display:flex; align-items:center; gap:8px;">
         <input type="checkbox" id="want-alts" checked style="width:auto;" />
         <label for="want-alts" style="margin:0;">قارن الطرق البديلة</label>
@@ -330,6 +335,7 @@
           <div class="muted mono" id="conf" style="margin-top:6px;"></div>
         </div>
       </div>
+      <div class="notice info hidden" id="deadline-box" style="margin-top:10px;"></div>
       <div class="muted" id="state-note" style="margin-top:10px;"></div>
       <!-- سطر الصدق الثابت — لا يُخفى ولا يُختصر -->
       <div class="basis-line" id="basis">
@@ -390,13 +396,20 @@
       return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
     }
 
-    function todayAlgiersIso(hhmm) {
+    function todayAlgiersIso(hhmm, rollToTomorrow) {
       const now = new Date();
       const d = new Date(now.getTime() + 60 * 60 * 1000);
       const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, day = d.getUTCDate();
       const [h, mi] = hhmm.split(':').map(Number);
       // نبني التوقيت المحلي ثم نطرح ساعة للوصول إلى UTC
-      const utcMs = Date.UTC(y, m - 1, day, h, mi) - 60 * 60 * 1000;
+      let utcMs = Date.UTC(y, m - 1, day, h, mi) - 60 * 60 * 1000;
+      // **الموعد الذي مضى يعني الغد، لا الماضي.**
+      // من يكتب «أصل قبل 08:00» في الساعة 09:00 يقصد صباح الغد. بلا هذا
+      // كان الطلب يذهب بموعد قبل ساعة، فيصل المنحنى إلى استنتاج «لا
+      // خروج يصل في الوقت» — صحيح حرفياً وخاطئ كفهم للنيّة.
+      if (rollToTomorrow && utcMs <= now.getTime()) {
+        utcMs += 24 * 60 * 60 * 1000;
+      }
       return new Date(utcMs).toISOString();
     }
 
@@ -500,6 +513,15 @@
       const at = todayAlgiersIso($('at').value || localTimeValue());
       const horizon = Number($('horizon').value) || 180;
 
+      // **«وصلني قبل 08:00» — يُرسَل فقط إن أدخله المستخدم."""
+      // الموعد ليس وقت خروج، بل قيد على الوصول. خلطهما في حقل واحد
+      // كان سيجعل التطبيق يحسب شيئاً لم يطلبه أحد.
+      const dlRaw = $('deadline').value;
+      // **الموعد الذي مضى يعني الغد.** «أصل قبل 08:00» تُكتب في 09:00
+      // وتعني صباح الغد؛ إرسالها كموعد قبل ساعة يجعل المنحنى يجيب عن
+      // سؤال لم يسأله أحد.
+      const deadline = dlRaw ? todayAlgiersIso(dlRaw, true) : null;
+
       try {
         const [estRes, depRes] = await Promise.all([
           fetch('/api/estimate', {
@@ -521,6 +543,7 @@
               origin: { lat: a.lat, lon: a.lon },
               destination: { lat: b.lat, lon: b.lon },
               at: at, horizon_min: horizon, step_min: 15,
+              ...(deadline ? { deadline: deadline } : {}),
             }),
           }),
         ]);
@@ -595,6 +618,34 @@
           }).join('');
         } else {
           $('alts-card').classList.add('hidden');
+        }
+
+        // **«متى أخرج كي أصل قبل الموعد؟» — الجواب أو الاعتراف بالجهل.**
+        //
+        // ثلاثة احتمالات، وكلها تُقال صراحةً:
+        //   1. موعد موجود والمنحنى يغطيه → آخر خروج + هامش p90.
+        //   2. موعد موجود والمنحنى لا يغطيه → «لا نعرف» + سبب. هذا هو
+        //      العطل الذي كان يعطي «اخرج 14:56» لموعد في اليوم التالي.
+        //   3. لا موعد → نخفي الصندوق تماماً.
+        const dbox = $('deadline-box');
+        if (deadline) {
+          dbox.classList.remove('hidden');
+          const ld = dep.latest_departure;
+          if (ld) {
+            dbox.innerHTML =
+              '<strong>لتصل قبل ' + deadline.slice(11, 16) + ': اخرج ' +
+              ld.depart_at.slice(11, 16) + '</strong><br />' +
+              'الوصول المتوقع ' + ld.arrive_at.slice(11, 16) +
+              ' — بهامش 80% (p90: ' + money(ld.duration_p90_min) + ' دقيقة).';
+          } else {
+            dbox.innerHTML =
+              '<strong>لا نعرف متى تخرج لتصل قبل ' + deadline.slice(11, 16) +
+              '.</strong><br />' +
+              'منحنى التقدير لا يمتد إلى ذلك الموعد — ولا نخمّن رقماً من ' +
+              'حافة البيانات. وسّع الأفق أو قرّب الموعد.';
+          }
+        } else {
+          dbox.classList.add('hidden');
         }
 
         // منحنى الخروج

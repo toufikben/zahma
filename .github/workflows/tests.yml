@@ -75,6 +75,7 @@ jobs:
             tests/test_hubs_in_bbox.py \
             tests/test_extract_cache_bbox.py \
             tests/test_best_departure_threshold.py \
+            tests/test_latest_departure.py \
             tests/test_pwa_integrity.py \
             tests/test_sw_cache_version.py \
             -v --tb=short
@@ -166,7 +167,7 @@ jobs:
             tests/test_provenance_label.py tests/test_load_preserves_measurements.py \
             tests/test_search_finds_hubs.py tests/test_all_places_routable.py \
             tests/test_router_matches_estimate.py tests/test_alternatives.py \
-            tests/test_api_alternatives.py \
+            tests/test_api_alternatives.py tests/test_api_deadline.py \
             -v --tb=short
 
       - name: End-to-end prediction

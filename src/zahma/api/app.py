@@ -69,6 +69,9 @@ class EstimateRequest(BaseModel):
 class DepartureRequest(EstimateRequest):
     horizon_min: int = Field(180, ge=0, le=MAX_HORIZON_MIN)
     step_min: int = Field(15, ge=MIN_STEP_MIN, le=MAX_STEP_MIN)
+    # **الموعد النهائي للوصول** — «وصلني قبل 08:00، متى أخرج؟»
+    # إن غاب لا نحسب آخر موعد خروج: السؤال نفسه بلا معنى بلا موعد.
+    deadline: datetime | None = None
 
 
 @lru_cache(maxsize=1)
@@ -359,6 +362,14 @@ def departure(req: DepartureRequest) -> JSONResponse:
 
     best = best_departure(curve, min_confidence=0.3)
 
+    # «وصلني قبل 08:00 — متى أخرج؟» تُحسب من نفس المنحنى، لا بمنحنى ثانٍ.
+    # حسابها بمنحنى منفصل كان يُنتج رقمين مختلفين لنفس السؤال.
+    late = None
+    if req.deadline is not None:
+        from zahma.predict.engine import latest_departure_for_deadline
+
+        late = latest_departure_for_deadline(curve, req.deadline, confidence_target=0.8)
+
     # **حالة المنحنى = أسوأ حالة بين نقاطه، لا أفضل.**
     # منحنى فيه نقطة واحدة «مقاسة» وتسعة «مقدَّرة» هو منحنى مقدَّر.
     # أخذ الأفضل يجمّل الصورة على حساب الحقيقة.
@@ -394,6 +405,33 @@ def departure(req: DepartureRequest) -> JSONResponse:
                     "is_now": best.depart_at == curve[0].depart_at,
                 }
                 if best
+                else None
+            ),
+            # **«وصلني قبل 08:00 — متى أخرج؟»** — السؤال الذي يسأله
+            # المستخدم فعلاً. `latest_departure_for_deadline` كانت مكتوبة
+            # ومُختبَرة لكنها غير موصولة بأي شيء: الكود موجود والمنتج
+            # لا يعرضها. نصف ميزة أسوأ من غيابها لأنها تُوهم بأنها موجودة.
+            #
+            # تُحسب فقط إن أرسل المستخدم موعداً. بلا موعد لا معنى لسؤال
+            # «آخر موعد خروج».
+            "latest_departure": (
+                {
+                    "depart_at": late.depart_at.isoformat(timespec="minutes"),
+                    "arrive_at": late.arrive_at.isoformat(timespec="minutes"),
+                    "duration_min": round(late.duration_s / 60, 1),
+                    "duration_p90_min": round(late.duration_p90_s / 60, 1),
+                    "confidence": round(float(late.confidence), 3),
+                    "data_state": late.data_state,
+                    "data_state_label": _state_payload(late.data_state),
+                    "deadline": req.deadline.isoformat(timespec="minutes")
+                    if req.deadline
+                    else None,
+                    # **p90 لا p50 — وهذا اختيار مقصود.** المستخدم يفضّل
+                    # الوصول مبكراً على التأخر؛ الوعد بـp50 يعني أن نصف
+                    # الرحلات تصل متأخرة. الوعد بـp90 صادق.
+                    "basis": "p90",
+                }
+                if late
                 else None
             ),
         }

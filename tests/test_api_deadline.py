@@ -1,0 +1,99 @@
+﻿"""الموعد موصولاً بالـAPI: العقد الذي يراه المستخدم، لا الدالة وحدها.
+
+`test_latest_departure.py` يختبر المنطق معزولاً. هذا الملف يختبر أن
+المنطق يصل فعلاً إلى الاستجابة — لأن العطل الأصلي كان أن الدالة صحيحة
+ومكتوبة ومُختبَرة، ولا شيء يستدعيها.
+"""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import text
+
+from zahma.db import session_scope
+
+KHEMIS = {"lat": 36.256, "lon": 2.2206}
+ALGER = {"lat": 36.7700561, "lon": 3.0553706}
+
+
+def _db_available() -> bool:
+    try:
+        with session_scope() as s:
+            s.execute(text("SELECT 1 FROM segments LIMIT 1"))
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _db_available(), reason="قاعدة البيانات غير متاحة")
+
+
+@pytest.fixture(scope="module")
+def client():
+    from fastapi.testclient import TestClient
+
+    from zahma.api.app import app
+
+    return TestClient(app)
+
+
+def _departure(client, **extra):
+    body = {
+        "origin": KHEMIS,
+        "destination": ALGER,
+        "at": "2026-12-03T07:00:00+01:00",
+        "horizon_min": 240,
+        "step_min": 15,
+    }
+    body.update(extra)
+    r = client.post("/api/departure", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@pytest.mark.slow
+def test_deadline_produces_latest_departure(client):
+    """موعد داخل المنحنى يُنتج آخر خروج صالحاً، مع أساس p90 صريح."""
+    from datetime import datetime
+
+    j = _departure(client, deadline="2026-12-03T11:30:00+01:00")
+    ld = j["latest_departure"]
+    assert ld is not None, "الموعد أُرسل ولم يُحسب له شيء — الصلة مقطوعة"
+    assert ld["basis"] == "p90", "الوعد يجب أن يكون بهامش 80% لا 50%"
+    assert ld["duration_p90_min"] >= ld["duration_min"]
+
+    # **الوعد الحقيقي: الوصول بـp90 يسبق الموعد.** فحص p50 وحده يسمح
+    # بجواب يفي بالوعد لنصف الرحلات فقط — وهو بالضبط ما نتجنّبه.
+    arrive = datetime.fromisoformat(ld["arrive_at"])
+    deadline = datetime.fromisoformat(ld["deadline"])
+    slack = (ld["duration_p90_min"] - ld["duration_min"]) * 60
+    assert (deadline - arrive).total_seconds() >= slack - 60, (
+        "الوصول بـp90 يتجاوز الموعد — الوعد كاذب لخمس الرحلات"
+    )
+
+
+@pytest.mark.slow
+def test_no_deadline_no_answer(client):
+    """بلا موعد لا سؤال: الحقل يبقى غائباً لا صفراً ولا «الآن»."""
+    j = _departure(client)
+    assert j["latest_departure"] is None
+
+
+@pytest.mark.slow
+def test_deadline_beyond_curve_is_refused(client):
+    """موعد خارج أفق المنحنى: اعتراف بالجهل، لا رقم من الحافة."""
+    j = _departure(client, deadline="2026-12-05T09:00:00+01:00")
+    assert j["latest_departure"] is None, (
+        "المنحنى لا يغطي الموعد، فأي رقم هنا هو تخمين من حافة البيانات"
+    )
+
+
+@pytest.mark.slow
+def test_deadline_does_not_change_the_curve(client):
+    """إضافة موعد لا تغيّر توصية الخروج — سؤالان مختلفان، منحنى واحد."""
+    with_dl = _departure(client, deadline="2026-12-03T12:00:00+01:00")
+    without = _departure(client)
+    assert [o["depart_at"] for o in with_dl["options"]] == [
+        o["depart_at"] for o in without["options"]
+    ]
+    assert with_dl["best"]["depart_at"] == without["best"]["depart_at"]
