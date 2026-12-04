@@ -31,12 +31,19 @@ def _cache_version() -> str:
 
 
 def _shell_digest() -> str:
-    """بصمة محتوى القشرة: كل ما يُخزَّن ويُعرَض."""
+    """بصمة محتوى القشرة: كل ما يُخزَّن ويُعرَض.
+
+    **تطبيع فواصل الأسطر إلزامي:** Git يخزّن LF في المستودع، وWindows
+    يحوّلها CRLF في نسخة العمل. البصمة على البايتات الخام تختلف بين
+    الجهازين — فيفشل الاختبار في CI (Linux، LF) بعد أن نجح محلياً
+    (Windows، CRLF) من غير أن يتغيّر أي ملف فعلياً. لذا نحوّل CRLF
+    إلى LF قبل التجزئة فتتطابق البصمة في كل البيئات.
+    """
     h = hashlib.sha256()
     for name in sorted(["index.html", "icon.svg", "icon-maskable.svg", "manifest.webmanifest"]):
         p = STATIC / name
         if p.exists():
-            h.update(p.read_bytes())
+            h.update(p.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()[:16]
 
 

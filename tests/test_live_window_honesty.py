@@ -26,6 +26,56 @@ from zahma.predict.engine import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_db_collaborators(monkeypatch):
+    """`estimate_route`/`estimate_on_path` تلامس القاعدة في عدة
+    مواضع (day_type_of, calendar_flags, fetch_*, session_scope) حتى
+    لمسارٍ فارغ. هذه الاختبارات تحرس نافذة القياس الحي، لا قاعدة
+    البيانات — فنستبدل كل المتعاونين بـ fakes ثابتة، فيُشغَّل الملف في
+    حزمة unit بلا PostGIS.
+
+    بدون هذا، في CI: `psycopg.OperationalError: Connection refused`
+    في 4 اختبارات — فيصبح CI أحمر رغم أن المنطق سليم.
+
+    الاختبارات التي تتعمد مراقبة `fetch_live_speeds_bulk` تملك spy
+    خاصاً بها — وsetattr الخاص بالاختبار يُنفَّذ بعد setattr الخاص
+    بالـfixture في نفس monkeypatch، فيغلب spy الاختبار على الـfake.
+    """
+    import contextlib
+
+    monkeypatch.setattr(engine, "day_type_of", lambda now=None: "workday")
+    monkeypatch.setattr(
+        engine, "calendar_flags",
+        lambda now=None: {"is_ramadan": False, "is_school": True, "is_summer": False},
+    )
+    monkeypatch.setattr(engine, "weather_factor_now", lambda now=None: 1.0)
+    monkeypatch.setattr(engine, "incident_penalty_for", lambda ids: (1.0, []))
+    monkeypatch.setattr(engine, "fetch_live_speeds_bulk", lambda *a, **k: {})
+    monkeypatch.setattr(engine, "fetch_profile_speeds_bulk", lambda *a, **k: {})
+    monkeypatch.setattr(engine, "fetch_class_speeds_bulk", lambda *a, **k: {})
+    monkeypatch.setattr(engine, "fetch_class_ratios_bulk", lambda *a, **k: {})
+
+    class _R:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return []
+
+        def first(self):
+            return None
+
+    class _S:
+        def execute(self, *a, **k):
+            return _R()
+
+    @contextlib.contextmanager
+    def _fake_scope():
+        yield _S()
+
+    monkeypatch.setattr(engine, "session_scope", _fake_scope)
+
+
 NOW = datetime(2026, 12, 2, 7, 0, tzinfo=UTC)
 
 

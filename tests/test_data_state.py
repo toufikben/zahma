@@ -20,6 +20,22 @@ from zahma.predict.engine import (
 from datetime import UTC, datetime
 
 
+@pytest.fixture(autouse=True)
+def _pure_aggregate(monkeypatch):
+    """`_aggregate` يستدعي `weather_factor_now` و`incident_penalty_for`،
+    وكلاهما يفتح جلسة قاعدة. هذه الاختبارات تحرس منطق التجميع نفسه،
+    لا عامل الطقس — فنستبدلهما بقيمة ثابتة، فيُشغَّل هذا الملف في
+    حزمة unit في CI (بلا PostGIS) كما يجب.
+
+    بدون هذا: في CI، `psycopg.OperationalError: Connection refused`
+    في 7 اختبارات «نقية» — فيصبح CI أحمر بلا أن يتغيّر أي منطق.
+    """
+    import zahma.predict.engine as engine
+
+    monkeypatch.setattr(engine, "weather_factor_now", lambda now=None: 1.0)
+    monkeypatch.setattr(engine, "incident_penalty_for", lambda ids: (1.0, []))
+
+
 def _seg(basis: str, state: str, conf: float = 0.6, age: float | None = None) -> SegmentEstimate:
     return SegmentEstimate(
         segment_id=1, length_m=100.0, speed_kmh=40.0, duration_s=9.0,
