@@ -105,6 +105,22 @@ def _state_payload(state: str) -> dict[str, str]:
     }[state]
 
 
+def _route_geometry(r) -> list[list[float]]:
+    """هندسة المسار لخريطتنا — تعزيز، لا شرط.
+
+    فشل الجلب (لا قاعدة/مقاطع وهمية) يعيد []: التقدير يجب أن ينجح
+    حتى لو تعذّر الرسم، والواجهة تقول «تعذّر رسم المسار» بدل أن
+    تنكسر الشاشة. الهندسة من شبكتنا حصراً — لا خط أي مزود خارجي.
+    """
+    try:
+        from zahma.predict.engine import fetch_route_geometry
+
+        ids = [e.segment_id for e in r.segments]
+        return fetch_route_geometry(ids) if ids else []
+    except Exception:  # noqa: BLE001 — الرسم اختياري
+        return []
+
+
 def _route_to_dict(r) -> dict[str, Any]:
     return {
         "routable": bool(r.routable),
@@ -125,6 +141,10 @@ def _route_to_dict(r) -> dict[str, Any]:
         # قائمة فارغة تعني «لا اسم معروف لهذا الممر»، لا «عطل»: 10.6% فقط
         # من مقاطع الشبكة مسمّاة. الواجهة تقول ذلك صراحةً.
         "waypoints": list(r.waypoints),
+        # **هندسة المسار [lon,lat] لخريطتنا الواحدة** — قبل هذا كانت
+        # الواجهة بطاقات نصية بلا خريطة إطلاقاً. [] تعني «تعذّر الرسم»
+        # لا «لا مسار»؛ التقدير نفسه يبقى صالحاً وموثوقاً.
+        "geometry": _route_geometry(r),
     }
 
 

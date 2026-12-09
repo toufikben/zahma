@@ -121,6 +121,28 @@ class Settings(BaseSettings):
     live_source_enabled: bool = False
     live_source_license_ack: bool = False
 
+    # ============================================================
+    # غوغل العابر (Routes API عند الطلب) — مقفل بالبناء أيضاً
+    # ============================================================
+    #
+    # **مسار مختلف عن المصادر الحية أعلاه:** هذا ليس جامع مقاطع، بل
+    # استعلام رحلة كاملة عند لمسة مستخدم صريحة («حيّ الآن»)، نتيجته
+    # تُعرض كنص في لوحة قرار **بلا خريطة ظاهرة** ثم تُرمى — لا تُخزَّن
+    # ولا تُلتقط على مقاطعنا ولا تُرسم على خريطتنا.
+    #
+    # يبقى False حتى يصل جواب غوغل الكتابي على سؤالي الاشتقاق
+    # والاقتران (§3.2.3c/e، SST §20.2) — انظر
+    # docs/11-hybrid-decision-panel-ar.md وتقرير
+    # reports/دمج بيانات غوغل بخريطتنا.md.
+    # القفلان كالعادة: تشغيل + إقرار ترخيص + مفتاح. أي نقصان يعني
+    # أن المزود يرفض قبل أي اتصال شبكة.
+    google_ephemeral_enabled: bool = False
+    google_ephemeral_license_ack: bool = False
+    google_api_key: str = ""
+    # سقف أوقات المغادرة المرشحة في الاستعلام الواحد — حارس كلفة:
+    # كل وقت = استعلام مدفوع. التجاوز خطأ صريح، لا كتم صامت.
+    google_ephemeral_max_departures: int = 4
+
     @property
     def has_mapbox(self) -> bool:
         return bool(self.mapbox_token.strip())
@@ -137,6 +159,23 @@ class Settings(BaseSettings):
         مسؤولاً عن احترام شروطه. هذا حارس ضد التشغيل العَرَضي، لا رخصة.
         """
         return self.live_source_enabled and self.live_source_license_ack
+
+    @property
+    def has_google_key(self) -> bool:
+        return bool(self.google_api_key.strip())
+
+    @property
+    def google_ephemeral_allowed(self) -> bool:
+        """هل يُسمح باستعلام غوغل العابر؟ القفلان + المفتاح معاً.
+
+        كـ`live_source_allowed`: حارس ضد التشغيل العَرَضي، لا رخصة.
+        الترخيص للعرض على خريطتنا يبقى مسألة نصية لم تُحسم بعد.
+        """
+        return (
+            self.google_ephemeral_enabled
+            and self.google_ephemeral_license_ack
+            and self.has_google_key
+        )
 
 
 @lru_cache

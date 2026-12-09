@@ -77,6 +77,7 @@ jobs:
             tests/test_best_departure_threshold.py \
             tests/test_latest_departure.py \
             tests/test_pwa_integrity.py \
+            tests/test_hybrid_foundation.py \
             tests/test_sw_cache_version.py \
             -v --tb=short
 

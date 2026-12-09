@@ -354,6 +354,16 @@
       </div>
     </section>
 
+    <section class="card hidden" id="map-card">
+      <h2>طريقك على الخريطة</h2>
+      <div class="muted" id="map-note" style="margin-bottom:8px;"></div>
+      <canvas id="route-map" style="width:100%; height:260px; display:block;"></canvas>
+      <div class="basis-line">
+        الخطوط من شبكة طرقنا — الأزرق طريقك، والأخضر المتقطع بدائل فعلية.
+        لا ألوان ازدحام حيّة هنا بعد: هذا مخطط المسار لا حالة الآن.
+      </div>
+    </section>
+
     <section class="card hidden" id="curve-card">
       <h2>متى تخرج؟</h2>
       <div class="muted" id="curve-note" style="margin-bottom:8px;"></div>
@@ -425,6 +435,75 @@
       if (iso.endsWith('+01:00')) return iso.slice(11, 16);
       // منطقة غير متوقّعة: نُظهر ما جاء بدل أن نقتطع ونتظاهر بالمعرفة.
       return iso.slice(11, 16) + ' (توقيت غير متوقّع)';
+    }
+
+    // **رسم خريطتنا الواحدة — من هندسة شبكتنا نفسها، بلا بلاطات خارجية.**
+    //
+    // قبل هذا كانت الواجهة بطاقات نصية بلا خريطة إطلاقاً رغم أن
+    // الشعار يعد «بأي طريق؟». نرسم على canvas من إحداثيات
+    // `geometry` القادمة من الخادم: الأساسي أزرق صلب، البدائل أخضر
+    // متقطع. لا ألوان ازدحام هنا — ما عندنا اليوم نمط، والنمط لا
+    // يُرسم حياً (الصدق أولاً). إن غابت الهندسة نقول ذلك صراحةً.
+    function drawRouteMap(est) {
+      const card = $('map-card');
+      const canvas = $('route-map');
+      const note = $('map-note');
+      const all = [est.geometry || []];
+      (est.alternatives || []).forEach(x => { if (x.geometry) all.push(x.geometry); });
+      const pts = all.flat().filter(p => p && p.length >= 2);
+      if (!pts.length) {
+        card.classList.remove('hidden');
+        note.textContent = 'تعذّر رسم المسار على الخريطة — الأرقام أعلاه كما هي.';
+        return;
+      }
+      card.classList.remove('hidden');
+      note.textContent = 'طريقك بالأزرق، والبدائل بالأخضر المتقطع — من شبكة طرقنا.';
+      const W = canvas.clientWidth || 640, H = 260;
+      canvas.width = W * 2; canvas.height = H * 2;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(2, 2);
+      ctx.clearRect(0, 0, W, H);
+      const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
+      const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+      const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+      const lat0 = (minLat + maxLat) / 2;
+      const kx = Math.cos(lat0 * Math.PI / 180);
+      const sx = Math.max(maxLon - minLon, 1e-6) * kx;
+      const sy = Math.max(maxLat - minLat, 1e-6);
+      const pad = 14;
+      const scale = Math.min((W - 2 * pad) / sx, (H - 2 * pad) / sy);
+      const ox = pad + ((W - 2 * pad) - sx * scale) / 2;
+      const oy = pad + ((H - 2 * pad) - sy * scale) / 2;
+      const proj = (lon, lat) => [ox + (lon - minLon) * kx * scale, oy + (maxLat - lat) * scale];
+      const drawLine = (geom, color, width, dash) => {
+        if (!geom || geom.length < 2) return;
+        ctx.beginPath();
+        geom.forEach((p, i) => {
+          const [x, y] = proj(p[0], p[1]);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dash || []);
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.setLineDash([]);
+      };
+      // البدائل أولاً (تحتها) ثم الأساسي فوقها
+      (est.alternatives || []).forEach(x => {
+        if (!x.is_primary && x.geometry) drawLine(x.geometry, '#1a9e54', 3, [7, 5]);
+      });
+      drawLine(est.geometry, '#2456d6', 4, null);
+      // نقطتا البداية والنهاية
+      const ends = [est.geometry[0], est.geometry[est.geometry.length - 1]];
+      ends.forEach((p, i) => {
+        const [x, y] = proj(p[0], p[1]);
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 ? '#111' : '#d62424';
+        ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+      });
     }
 
     function hhmmToArabic(hhmm) {      if (!hhmm) return '';
@@ -684,6 +763,10 @@
           setStatus('warn', '<strong>' + areaNote.join(' و') +
             '.</strong> الأرقام أدناه لما نعرفه من الشبكة فقط.');
         }
+
+        // **خريطتنا الواحدة — تُرسم بعد القرار، من هندستنا نحن.**
+        // قبل هذا لم يكن في الواجهة خريطة إطلاقاً رغم شعار «بأي طريق؟».
+        drawRouteMap(est);
 
         // **«وبأي طريق؟» — القسم الذي كان الشعار يعلنه ولا وجود له.**
         //

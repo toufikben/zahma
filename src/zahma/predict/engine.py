@@ -35,6 +35,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -1234,6 +1235,72 @@ def route_waypoints(
         if g["m"] / total >= min_share
     ]
     return out[:max_names]
+
+
+def _chain_geometry(lines: list[list[list[float]]]) -> list[list[float]]:
+    """يسلسل هندسات المقاطع في خط مسار واحد متصل.
+
+    كل مقطع LineString قد يكون مخزناً بالاتجاه المعاكس للمسار. القاعدة:
+    أول مقطع كما هو؛ كل تالٍ يُقلب إن كان طرفه الأخير ألصق بنهاية
+    السلسلة الحالية من طرفه الأول. النقطة المشتركة تُحذف مرة واحدة.
+    نقيّ بلا قاعدة — يُختبر وحده.
+    """
+    out: list[list[float]] = []
+    for line in lines:
+        if not line:
+            continue
+        pts = [list(p) for p in line]
+        if out:
+            tail = out[-1]
+            head_d = abs(pts[0][0] - tail[0]) + abs(pts[0][1] - tail[1])
+            rev_d = abs(pts[-1][0] - tail[0]) + abs(pts[-1][1] - tail[1])
+            if rev_d < head_d:
+                pts.reverse()
+            # نقطة الوصل المشتركة مرة واحدة
+            if pts and pts[0] == tail:
+                pts = pts[1:]
+        out.extend(pts)
+    return out
+
+
+GEOMETRY_SIMPLIFY_DEG = 0.0002  # ~20م — كافٍ لعرض الممر، ويُبقي الحمولة معقولة
+
+
+def fetch_route_geometry(seg_ids: list[int]) -> list[list[float]]:
+    """هندسة المسار [lon, lat] بالترتيب — لرسم خريطتنا الواحدة.
+
+    **لناذا هنا:** الواجهة كانت تعرض أرقاماً بلا خريطة إطلاقاً —
+    «خريطتنا» كانت بطاقات نصية. الهندسة من شبكتنا نحن (segments.geom)،
+    تُبسَّط قبل الإرسال حتى لا تنفجر الحمولة (مئات المقاطع).
+    أي فشل (لا قاعدة) يعيد [] في المستدعي — الرسم تعزيز لا شرط.
+    """
+    if not seg_ids:
+        return []
+    with session_scope() as s:
+        rows = s.execute(
+            text(
+                """
+                SELECT seg_id,
+                       ST_AsGeoJSON(
+                         ST_SimplifyPreserveTopology(geom, :tol)
+                       ) AS gj
+                FROM segments
+                WHERE seg_id = ANY(:ids)
+                """
+            ),
+            {"ids": seg_ids, "tol": GEOMETRY_SIMPLIFY_DEG},
+        ).mappings().all()
+    by_id: dict[int, list[list[float]]] = {}
+    for r in rows:
+        try:
+            gj = json.loads(r["gj"])
+            coords = gj.get("coordinates") or []
+        except (TypeError, ValueError):
+            continue
+        if coords:
+            by_id[int(r["seg_id"])] = coords
+    lines = [by_id[i] for i in seg_ids if i in by_id]
+    return _chain_geometry(lines)
 
 
 def estimate_on_path(
