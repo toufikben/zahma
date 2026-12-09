@@ -15,19 +15,20 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+import uuid
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from zahma.config import CORE_BBOX, PILOT_BBOX, PILOT_PLACES, coverage_of
+from zahma.config import CORE_BBOX, PILOT_BBOX, PILOT_PLACES, coverage_of, get_settings
 from zahma.db import session_scope
 
 log = logging.getLogger("zahma.api")
@@ -73,6 +74,26 @@ class DepartureRequest(EstimateRequest):
     # **الموعد النهائي للوصول** — «وصلني قبل 08:00، متى أخرج؟»
     # إن غاب لا نحسب آخر موعد خروج: السؤال نفسه بلا معنى بلا موعد.
     deadline: datetime | None = None
+
+
+class DecisionRequest(EstimateRequest):
+    """لوحة القرار الهجينة — أزمنة × طرق، وغوغل خلف موافقة صريحة.
+
+    `want_google` وحده لا يكفي: `consent` يجب أن يكون True أيضاً،
+    وإلا لا يُرسل أي إحداثي لأي طرف ثالث. هذا عقد الـAPI لا نصيحة UI.
+    """
+
+    want_google: bool = False
+    consent: bool = False
+    deadline: datetime | None = None
+
+
+class ReportRequest(BaseModel):
+    """بلاغ مستخدم عن حدث على الطريق — نقطة اختارها بنقرة + نوع."""
+
+    lat: float = Field(..., ge=-90, le=90)
+    lon: float = Field(..., ge=-180, le=180)
+    kind: str = Field(..., pattern="^(accident|broken_down_vehicle|road_works|jam|road_closed)$")
 
 
 @lru_cache(maxsize=1)
@@ -121,6 +142,34 @@ def _route_geometry(r) -> list[list[float]]:
         return []
 
 
+def _segment_geometries(r) -> list[dict[str, Any]]:
+    """هندسة كل مقطع مع سرعته وحالته — لتلوين خريطتنا من بياناتنا.
+
+    الفشل يعيد [] (الرسم يعود لخط واحد). الألوان في الواجهة من
+    `speed_kmh` عندنا حصراً؛ لا إشارة خارجية تُلتقط هنا أبداً.
+    """
+    try:
+        from zahma.predict.engine import fetch_segment_geometries
+
+        ids = [e.segment_id for e in r.segments]
+        if not ids:
+            return []
+        geoms = fetch_segment_geometries(ids)
+        return [
+            {
+                "segment_id": e.segment_id,
+                "speed_kmh": round(float(e.speed_kmh), 1),
+                "basis": e.basis,
+                "data_state": e.data_state,
+                "coords": geoms.get(e.segment_id, []),
+            }
+            for e in r.segments
+            if geoms.get(e.segment_id)
+        ]
+    except Exception:  # noqa: BLE001 — التلوين اختياري
+        return []
+
+
 def _route_to_dict(r) -> dict[str, Any]:
     return {
         "routable": bool(r.routable),
@@ -145,6 +194,9 @@ def _route_to_dict(r) -> dict[str, Any]:
         # الواجهة بطاقات نصية بلا خريطة إطلاقاً. [] تعني «تعذّر الرسم»
         # لا «لا مسار»؛ التقدير نفسه يبقى صالحاً وموثوقاً.
         "geometry": _route_geometry(r),
+        # مقاطع ملونة بسرعاتنا: الواجهة تلوّن كل مقطع بـspeed_kmh
+        # المقدّرة عندنا (نمط/قياس ذاتي) — لا لون غوغل على شبكتنا.
+        "segment_geometries": _segment_geometries(r),
     }
 
 
@@ -491,6 +543,278 @@ def departure(req: DepartureRequest) -> JSONResponse:
             #   beyond_curve  المنحنى لا يمتد إلى الموعد؛ لا نملك تقديراً له.
             # الواجهة تحتاج الفرق لتقول الحقيقة بدل نصيحة خاطئة.
             "latest_departure_reason": late_reason,
+        }
+    )
+
+
+# ============================================================
+# لوحة القرار الهجينة + بلاغات المستخدمين
+# ============================================================
+
+def _google_panel_status(want: bool, consent: bool, allowed: bool) -> str:
+    """حالة غوغل في اللوحة — قرار نقيّ يُختبر بلا شبكة ولا قاعدة.
+
+    الترتيب مقصود: «لم يُطلب» قبل «بلا موافقة» قبل «مقفل».
+    الموافقة شرط عقد API لا أخلاق واجهة: غيابها يمنع أي إرسال
+    إحداثيات لطرف ثالث حتى لو كان المزود مفعّلاً من الإعدادات.
+    """
+    if not want:
+        return "not_wanted"
+    if not consent:
+        return "consent_required"
+    if not allowed:
+        return "disabled"
+    return "ready"
+
+
+_PANEL_OFFSETS_MIN = (0, 30, 60, 120)
+
+
+@app.post("/api/decision")
+def decision(req: DecisionRequest) -> JSONResponse:
+    """لوحة القرار: أزمنة خروج × أزرار طرق، وغوغل نصاً فقط في اللوحة.
+
+    الأرقام «عندنا» من منحنى الخروج على المسار المثبت ومن مقارنة
+    الطرق على شبكتنا — تعمل كلياً بلا غوغل. أرقام غوغل (إن فُعّلت
+    وبإذن كتابي لاحقاً) تُرفق لكل زمن كنص في هذه اللوحة وحدها؛
+    لا تدخل حقل خريطة ولا تُلتقط على مقطع ولا تُخزَّن.
+    """
+    from zahma.predict.engine import (
+        compare_routes,
+        departure_curve,
+        latest_departure_explained,
+    )
+
+    when = req.at or datetime.now(UTC)
+    settings = get_settings()
+    g_status = _google_panel_status(
+        req.want_google, req.consent, settings.google_ephemeral_allowed
+    )
+
+    try:
+        curve = departure_curve(
+            req.origin.lat, req.origin.lon,
+            req.destination.lat, req.destination.lon,
+            horizon_min=120, step_min=30, now=when,
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.exception("decision curve failed")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "engine_unavailable",
+                "message": "المحرّك غير متاح الآن",
+                "detail": str(exc)[:300],
+            },
+        ) from exc
+
+    if not curve:
+        return JSONResponse(
+            {
+                "routable": False,
+                "warnings": ["تعذّر إيجاد مسار متصل بين النقطتين"],
+                "times": [],
+                "routes": [],
+                "deadline": None,
+                "google": {"status": g_status, "times": {}},
+            }
+        )
+
+    # أزرار الطرق من شبكتنا — مقارنة كاملة عند وقت الطلب
+    try:
+        routes = compare_routes(
+            req.origin.lat, req.origin.lon,
+            req.destination.lat, req.destination.lon,
+            when=when, now=when,
+        )
+        route_dicts = [_route_to_dict(r) for r in routes]
+    except Exception:  # noqa: BLE001 — الأزمنة تبقى صالحة بلا طرق
+        route_dicts = []
+
+    # غوغل العابر: فقط بعد موافقة صريحة وبوابات الإعدادات، وبسقف الكلفة.
+    google_by_depart: dict[str, dict[str, Any]] = {}
+    if g_status == "ready":
+        from zahma.sources.google_ephemeral import GoogleEphemeralProvider
+
+        deps = [when + timedelta(minutes=m) for m in _PANEL_OFFSETS_MIN]
+        deps = deps[: settings.google_ephemeral_max_departures]
+        try:
+            opts = GoogleEphemeralProvider(settings).fetch_durations(
+                (req.origin.lat, req.origin.lon),
+                (req.destination.lat, req.destination.lon),
+                deps,
+            )
+            for o in opts:
+                google_by_depart[_algiers_iso(o.depart_at)] = {
+                    "duration_min": round(o.duration_s / 60, 1),
+                    "static_min": (
+                        round(o.static_duration_s / 60, 1) if o.static_duration_s else None
+                    ),
+                    "distance_m": o.distance_m,
+                }
+            g_status = "ok" if google_by_depart else "unavailable"
+        except Exception as exc:  # noqa: BLE001 — اللوحة تبقى بنمطنا
+            log.warning("google ephemeral unavailable: %s", exc)
+            g_status = "unavailable"
+
+    times = []
+    for o in curve:
+        mins = int((o.depart_at - when).total_seconds() // 60)
+        if mins not in _PANEL_OFFSETS_MIN:
+            continue
+        key = _algiers_iso(o.depart_at)
+        times.append(
+            {
+                "depart_at": key,
+                "ours": {
+                    "duration_min": round(o.duration_s / 60, 1),
+                    "duration_p90_min": round(o.duration_p90_s / 60, 1),
+                    "confidence": round(float(o.confidence), 3),
+                    "data_state": o.data_state,
+                    "data_state_label": _state_payload(o.data_state),
+                },
+                "google": google_by_depart.get(key),
+            }
+        )
+
+    deadline_payload = None
+    if req.deadline:
+        late, reason = latest_departure_explained(
+            curve, req.deadline, confidence_target=0.8
+        )
+        deadline_payload = {
+            "latest": (
+                {
+                    "depart_at": _algiers_iso(late.depart_at),
+                    "arrive_at": _algiers_iso(late.arrive_at),
+                    "duration_p90_min": round(late.duration_p90_s / 60, 1),
+                }
+                if late
+                else None
+            ),
+            "reason": reason,
+        }
+
+    return JSONResponse(
+        {
+            "routable": True,
+            "times": times,
+            "routes": route_dicts,
+            "deadline": deadline_payload,
+            "google": {
+                "status": g_status,
+                "attribution": (
+                    "المصدر: Google Maps Platform — أرقام كما أعيدت، بلا تخزين."
+                    if g_status == "ok"
+                    else None
+                ),
+            },
+        }
+    )
+
+
+_report_last_by_ip: dict[str, datetime] = {}
+_REPORT_MIN_INTERVAL_S = 60
+
+
+@app.post("/api/report")
+def report(req: ReportRequest, request: Request) -> JSONResponse:
+    """بلاغ مستخدم عن حادث/بطء عند نقطة نقرها على خريطتنا.
+
+    **حدود صادقة:** المصدر `probe` بعقوبة سقفها 1.10 في المحرك —
+    بلاغ واحد لا يغلق طريقاً على الجميع. نقطة بلا مقطع قريب (<2كم)
+    تُحفظ بلا ربط مقطع ولا تؤثر في أي تقدير. معدل: بلاغ واحد/دقيقة
+    للعنوان (حارس إساءة بسيط داخل العملية — ليس توزيعياً).
+    """
+    settings = get_settings()
+    if not settings.user_reports_allowed:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "user_reports_disabled",
+                "message": "استقبال البلاغات غير مفعّل بعد — نعمل على التصريح اللازم.",
+            },
+        )
+
+    ip = request.client.host if request.client else "unknown"
+    now = datetime.now(UTC)
+    last = _report_last_by_ip.get(ip)
+    if last and (now - last).total_seconds() < _REPORT_MIN_INTERVAL_S:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "error": "rate_limited",
+                "message": "بلاغ واحد في الدقيقة — انتظر قليلاً ثم حاول مجدداً.",
+            },
+        )
+
+    try:
+        with session_scope() as s:
+            row = s.execute(
+                text(
+                    """
+                    SELECT seg_id,
+                           ST_Distance(
+                             geom::geography,
+                             ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography
+                           ) AS dist_m
+                    FROM segments
+                    ORDER BY geom <#> ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)
+                    LIMIT 1
+                    """
+                ),
+                {"lat": req.lat, "lon": req.lon},
+            ).mappings().first()
+            seg_id = None
+            snapped = False
+            if row and float(row["dist_m"]) <= 2000:
+                seg_id = int(row["seg_id"])
+                snapped = True
+            s.execute(
+                text(
+                    """
+                    INSERT INTO incidents
+                      (source, external_id, ts_utc, category_name, severity,
+                       description, geom, segment_id)
+                    VALUES ('probe', :ext, :ts, :kind, 2,
+                            'بلاغ مستخدم عبر الواجهة',
+                            ST_SetSRID(ST_MakePoint(:lon, :lat), 4326), :seg)
+                    """
+                ),
+                {
+                    "ext": uuid.uuid4().hex,
+                    "ts": now,
+                    "kind": req.kind,
+                    "lon": req.lon,
+                    "lat": req.lat,
+                    "seg": seg_id,
+                },
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.exception("report failed")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "engine_unavailable",
+                "message": "تعذّر حفظ البلاغ الآن",
+                "detail": str(exc)[:300],
+            },
+        ) from exc
+
+    _report_last_by_ip[ip] = now
+    return JSONResponse(
+        {
+            "ok": True,
+            "segment_id": seg_id,
+            "snapped": snapped,
+            "unverified": True,
+            "message": (
+                "استلمنا بلاغك — يظهر كتحذير غير متحقق منه حتى تتعدد البلاغات."
+                if snapped
+                else "استلمنا بلاغك — النقطة بعيدة عن شبكتنا فحُفظت بلا ربط بطريق."
+            ),
         }
     )
 

@@ -143,6 +143,17 @@ class Settings(BaseSettings):
     # كل وقت = استعلام مدفوع. التجاوز خطأ صريح، لا كتم صامت.
     google_ephemeral_max_departures: int = 4
 
+    # ============================================================
+    # بلاغات المستخدمين عن الحوادث — بياناتنا نحن، بموافقة صريحة
+    # ============================================================
+    #
+    # نقطة يختارها المستخدم بالنقر على خريطتنا + نوع الحدث. لا هوية،
+    # لا تتبع مستمر. تُخزَّن كمصدر `probe` بعقوبة سقف منخفضة (1.10)
+    # حتى تتعدد البلاغات — بلاغ واحد لا يغلق طريقاً على الجميع.
+    # القفلان كالعادة: تشغيل + إقرار (تصريح ANPDP عند الإطلاق العام).
+    user_reports_enabled: bool = False
+    user_reports_license_ack: bool = False
+
     @property
     def has_mapbox(self) -> bool:
         return bool(self.mapbox_token.strip())
@@ -176,6 +187,11 @@ class Settings(BaseSettings):
             and self.google_ephemeral_license_ack
             and self.has_google_key
         )
+
+    @property
+    def user_reports_allowed(self) -> bool:
+        """استقبال بلاغات المستخدمين — القفلان معاً كالعادة."""
+        return self.user_reports_enabled and self.user_reports_license_ack
 
 
 @lru_cache

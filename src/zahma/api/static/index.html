@@ -329,10 +329,32 @@
         <label for="want-alts" style="margin:0;">قارن الطرق البديلة</label>
       </div>
 
+      <div class="field">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input type="checkbox" id="want-google" style="width:auto;" />
+          <label for="want-google" style="margin:0;">أريد الرقم الحي من غوغل الآن</label>
+        </div>
+        <div class="why">
+          عند التفعيل نرسل نقطتي الانطلاق والوجهة لغوغل لحساب المدد الآن
+          فقط — لا تُحفظ عندنا ولا تظهر على خريطتنا. بلا تفعيل، لا يُرسل شيء.
+        </div>
+      </div>
+
       <button id="go">احسب القرار</button>
     </section>
 
     <div id="status" class="notice error hidden"></div>
+
+    <section class="card hidden" id="panel-card">
+      <h2>لوحة القرار</h2>
+      <div class="muted" id="panel-note" style="margin-bottom:8px;"></div>
+      <div id="panel-times"></div>
+      <div id="panel-routes" style="margin-top:10px;"></div>
+      <div class="basis-line">
+        أرقام النمط من قياسنا التاريخي. رقم غوغل — إن ظهر — نصٌّ عابر من
+        غوغل كما أعاده، لا يُحفظ ولا يُرسم على خريطتنا.
+      </div>
+    </section>
 
     <section class="card hidden" id="result">
       <h2>القرار</h2>
@@ -357,10 +379,24 @@
     <section class="card hidden" id="map-card">
       <h2>طريقك على الخريطة</h2>
       <div class="muted" id="map-note" style="margin-bottom:8px;"></div>
-      <canvas id="route-map" style="width:100%; height:260px; display:block;"></canvas>
+      <canvas id="route-map" style="width:100%; height:260px; display:block; cursor:crosshair;"></canvas>
+      <div style="margin-top:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <label for="report-kind">أبلغ عن:</label>
+        <select id="report-kind">
+          <option value="accident">حادث</option>
+          <option value="broken_down_vehicle">عطل/مركبة معطلة</option>
+          <option value="jam">ازدحام شديد</option>
+          <option value="road_works">أشغال</option>
+          <option value="road_closed">إغلاق طريق</option>
+        </select>
+        <button class="ghost" id="report-btn" disabled>أبلِغ في النقطة المنقورة</button>
+      </div>
+      <div class="muted" id="report-note" style="margin-top:4px;">انقر على الخريطة لتحديد مكان البلاغ.</div>
       <div class="basis-line">
         الخطوط من شبكة طرقنا — الأزرق طريقك، والأخضر المتقطع بدائل فعلية.
-        لا ألوان ازدحام حيّة هنا بعد: هذا مخطط المسار لا حالة الآن.
+        ألوان المقاطع العريضة = سرعة متوقعة من نمطنا لكل مقطع
+        (أحمر بطيء ← أخضر سريع)، لا قياس حي. البلاغات تظهر كتحذير
+        غير متحقق منه ولا تغلق طريقاً وحدها.
       </div>
     </section>
 
@@ -475,6 +511,8 @@
       const ox = pad + ((W - 2 * pad) - sx * scale) / 2;
       const oy = pad + ((H - 2 * pad) - sy * scale) / 2;
       const proj = (lon, lat) => [ox + (lon - minLon) * kx * scale, oy + (maxLat - lat) * scale];
+      // نحفظ الإسقاط لنقر البلاغات (عكس سريع من بكسل إلى إحداثي)
+      window.__zahmaProj = { minLon, maxLat, kx, scale, ox, oy };
       const drawLine = (geom, color, width, dash) => {
         if (!geom || geom.length < 2) return;
         ctx.beginPath();
@@ -489,11 +527,17 @@
         ctx.stroke();
         ctx.setLineDash([]);
       };
+      // تلوين مقاطعنا بسرعتها المتوقعة عندنا (نمط/قياس ذاتي) — طبقة
+      // عريضة تحت الخطوط. هذا لون بياناتنا نحن؛ لا إشارة غوغل تُقحم هنا.
+      const segColor = (v) => v < 20 ? '#c0392b' : v < 40 ? '#e67e22' : v < 60 ? '#b7950b' : '#1a9e54';
+      (est.segment_geometries || []).forEach(sg => {
+        if (sg.coords && sg.coords.length > 1) drawLine(sg.coords, segColor(sg.speed_kmh), 9, null);
+      });
       // البدائل أولاً (تحتها) ثم الأساسي فوقها
       (est.alternatives || []).forEach(x => {
         if (!x.is_primary && x.geometry) drawLine(x.geometry, '#1a9e54', 3, [7, 5]);
       });
-      drawLine(est.geometry, '#2456d6', 4, null);
+      drawLine(est.geometry, '#2456d6', 3, null);
       // نقطتا البداية والنهاية
       const ends = [est.geometry[0], est.geometry[est.geometry.length - 1]];
       ends.forEach((p, i) => {
@@ -503,6 +547,112 @@
         ctx.fillStyle = i === 0 ? '#111' : '#d62424';
         ctx.fill();
         ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+      });
+      // عنوانا الطرفين صراحةً — نقطة حمراء بلا اسم تُقرأ كعطل
+      ctx.fillStyle = '#111'; ctx.font = '12px sans-serif';
+      const p0 = proj(ends[0][0], ends[0][1]), p1 = proj(ends[1][0], ends[1][1]);
+      // العنوان إلى الداخل إن كان الطرف قرب حافة (قصّ الاسم عطل عرض)
+      ctx.textAlign = p0[0] > W - 80 ? 'right' : 'left';
+      ctx.fillText('الانطلاق', p0[0] + (p0[0] > W - 80 ? -9 : 9), p0[1] + 4);
+      ctx.textAlign = p1[0] > W - 80 ? 'right' : 'left';
+      ctx.fillText('الوجهة', p1[0] + (p1[0] > W - 80 ? -9 : 9), p1[1] + 4);
+      ctx.textAlign = 'left';
+      // سهم شمال تقريبي أعلى اليمين
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(W - 26, 30); ctx.lineTo(W - 26, 12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(W - 30, 18); ctx.lineTo(W - 26, 11); ctx.lineTo(W - 22, 18); ctx.stroke();
+      ctx.fillText('ش', W - 31, 42);
+    }
+
+    // **لوحة القرار — أزمنة خروج وأزرار طرق، بلا خريطة في هذه البطاقة.**
+    //
+    // بلا غوغل تُبنى من الردود الموجودة أصلاً (منحنى + بدائل) فلا حساب
+    // مكرر. مع غوغل نطلب /api/decision فقط عند لمسة المستخدم الصريحة،
+    // والموافقة (`consent`) هي خانة الاختيار نفسها — العقد يفرضها في
+    // الخادم أيضاً. نقر زمنٍ يعيد تشغيل الحساب بذلك الوقت: الخريطة
+    // تبقى بعد القرار لا قبله، ورقم غوغل لا يعبر إلى الخريطة أبداً.
+    function renderPanel(times, routes, googleNote) {
+      const card = $('panel-card');
+      if (!times || !times.length) { card.classList.add('hidden'); return; }
+      card.classList.remove('hidden');
+      $('panel-note').textContent = googleNote || 'الأرقام من نمط زحمة الأسبوعي.';
+      $('panel-times').innerHTML = times.map(t => {
+        const hhmm = (t.depart_at || '').slice(11, 16);
+        const g = t.google
+          ? ' • غوغل الآن: ' + money(t.google.duration_min) + ' دقيقة'
+          : '';
+        return '<button class="ghost panel-time" data-hhmm="' + hhmm + '" style="display:block; width:100%; text-align:right; margin-bottom:6px;">' +
+          'اخرج ' + hhmm + ' — نمطنا: ' + money(t.ours.duration_min) + ' دقيقة' + g + '</button>';
+      }).join('');
+      document.querySelectorAll('.panel-time').forEach(btn => {
+        btn.addEventListener('click', () => {
+          $('at').value = btn.dataset.hhmm;
+          syncTimeEcho();
+          run();
+        });
+      });
+      // **الأساسي مرة واحدة.** مسارا المحلي (est) والقرار (compare)
+      // يعيدان الأساسي موسوماً is_primary ضمن القائمة — إدراجه مع
+      // نسختنا يعرض الطريق نفسه مرتين في اللوحة (نفس عيب بطاقة
+      // «طريقان مختلفان» القديم). نأخذ أول موسوم ونسقط كل الموسومين.
+      const allRoutes = routes || [];
+      const prim = allRoutes.find(r => r.is_primary);
+      const orderedRoutes = prim
+        ? [prim, ...allRoutes.filter(r => !r.is_primary)]
+        : allRoutes;
+      const routeBtns = orderedRoutes.map((r, i) => {
+        const via = (r.waypoints && r.waypoints.length)
+          ? r.waypoints.join(' ← ')
+          : 'ممر بلا اسم معروف';
+        const tag = r.is_primary ? ' (طريقك الحالي)' : '';
+        return '<button class="ghost panel-route" style="display:block; width:100%; text-align:right; margin-bottom:6px;">' +
+          money(r.duration_min) + ' دقيقة — ' + via + tag + '</button>';
+      }).join('');
+      $('panel-routes').innerHTML = routeBtns;
+      document.querySelectorAll('.panel-route').forEach(btn => {
+        btn.addEventListener('click', () => {
+          $('alts-card').scrollIntoView({ behavior: 'smooth' });
+        });
+      });
+    }
+
+    // **بلاغ بنقرة على الخريطة — نقطة يختارها المستخدم نفسه.**
+    // يُرسل الإحداثي المنقور فقط (لا موقع مستمر، لا هوية). الخادم
+    // يربطه بأقرب مقطع ويُبقي أثره محدوداً (عقوبة probe ≤1.10).
+    let pickedPoint = null;
+    function bindReportControls() {
+      const canvas = $('route-map');
+      canvas.addEventListener('click', (ev) => {
+        const proj = window.__zahmaProj;
+        if (!proj) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = ev.clientX - rect.left, y = ev.clientY - rect.top;
+        const lon = proj.minLon + (x - proj.ox) / (proj.kx * proj.scale);
+        const lat = proj.maxLat - (y - proj.oy) / proj.scale;
+        pickedPoint = { lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5 };
+        $('report-btn').disabled = false;
+        $('report-note').textContent = 'نقطة البلاغ: ' + pickedPoint.lat.toFixed(4) + ', ' + pickedPoint.lon.toFixed(4);
+      });
+      $('report-btn').addEventListener('click', async () => {
+        if (!pickedPoint) return;
+        $('report-btn').disabled = true;
+        try {
+          const r = await fetch('/api/report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              lat: pickedPoint.lat, lon: pickedPoint.lon,
+              kind: $('report-kind').value,
+            }),
+          });
+          const j = await r.json();
+          $('report-note').textContent = r.ok
+            ? (j.message || 'استلمنا بلاغك.')
+            : ((j.detail && j.detail.message) || 'تعذّر حفظ البلاغ الآن.');
+        } catch (e) {
+          $('report-note').textContent = 'تعذّر حفظ البلاغ — اتصالك؟';
+        }
+        $('report-btn').disabled = false;
       });
     }
 
@@ -768,6 +918,50 @@
         // قبل هذا لم يكن في الواجهة خريطة إطلاقاً رغم شعار «بأي طريق؟».
         drawRouteMap(est);
 
+        // **لوحة القرار — قبل الخريطة في التجربة، وبعد الحساب في الكود.**
+        // بلا غوغل تُبنى من الردود نفسها (لا حساب مكرر). مع غوغل نطلب
+        // /api/decision والموافقة = خانة المستخدم نفسها. فشل اللوحة
+        // لا يكسر القرار أبداً — هي طبقة عرض فوق حساب ناجح.
+        try {
+          const localTimes = () => (dep && dep.options ? dep.options : [])
+            .filter(o => [0, 30, 60, 120].includes(Math.round((new Date(o.depart_at) - new Date(at)) / 60000)))
+            .map(o => ({
+              depart_at: o.depart_at,
+              ours: { duration_min: o.duration_min },
+              google: null,
+            }));
+          const localRoutes = [
+            { duration_min: est.duration_min, waypoints: est.waypoints || [], is_primary: true },
+            ...(est.alternatives || []),
+          ];
+          if ($('want-google').checked) {
+            const dRes = await fetch('/api/decision', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                origin: { lat: a.lat, lon: a.lon },
+                destination: { lat: b.lat, lon: b.lon },
+                at: at, want_google: true, consent: true,
+                ...(deadline ? { deadline: deadline } : {}),
+              }),
+            });
+            const dec = await dRes.json();
+            if (dRes.ok && dec.routable) {
+              const st = dec.google && dec.google.status;
+              const note = st === 'ok'
+                ? (dec.google.attribution || 'غوغل حي.')
+                : st === 'disabled'
+                  ? 'الرقم الحي من غوغل غير مفعّل عندنا بعد — الأرقام من نمطنا.'
+                  : 'تعذّر جلب رقم غوغل الآن — الأرقام من نمطنا.';
+              renderPanel(dec.times, dec.routes, note);
+            } else {
+              renderPanel(localTimes(), localRoutes, 'تعذّرت لوحة القرار الحية — نمطنا كما هو.');
+            }
+          } else {
+            renderPanel(localTimes(), localRoutes, null);
+          }
+        } catch (e) { /* اللوحة اختيارية — القرار أعلاه يبقى */ }
+
         // **«وبأي طريق؟» — القسم الذي كان الشعار يعلنه ولا وجود له.**
         //
         // شرطان في العرض، وكلاهما صدق لا تجميل:
@@ -947,6 +1141,8 @@
     $('go').addEventListener('click', run);
     $('again').addEventListener('click', () => {
       $('result').classList.add('hidden');
+      $('panel-card').classList.add('hidden');
+      $('map-card').classList.add('hidden');
       $('curve-card').classList.add('hidden');
       $('alts-card').classList.add('hidden');
       $('again').classList.add('hidden');
@@ -956,6 +1152,7 @@
 
     $('at').value = localTimeValue();
     syncTimeEcho();
+    bindReportControls();
     $('at').addEventListener('input', syncTimeEcho);
     $('deadline').addEventListener('input', syncTimeEcho);
     loadPlaces();

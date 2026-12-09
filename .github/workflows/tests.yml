@@ -169,7 +169,7 @@ jobs:
             tests/test_search_finds_hubs.py tests/test_all_places_routable.py \
             tests/test_router_matches_estimate.py tests/test_alternatives.py \
             tests/test_api_alternatives.py tests/test_api_deadline.py \
-            tests/test_route_waypoints.py \
+            tests/test_route_waypoints.py tests/test_api_decision.py \
             -v --tb=short
 
       - name: End-to-end prediction

@@ -769,6 +769,28 @@ def weather_factor_now(now: datetime | None = None) -> float:
     return float(v) if v is not None else 1.0
 
 
+def _incident_factor(category: str, source: str = "") -> float:
+    """عامل عقوبة حدث واحد — نقيّ ليُختبر بلا قاعدة.
+
+    **بلاغات المستخدمين (`probe`) سقفها 1.10 دائماً:** بلاغ واحد لم
+    يتحقق منه أحد لا يغلق طريقاً على كل المستخدمين (3.0). حتى يتراكم
+    تأكيد متعدد يبقى أثرها همساً لا أمراً. الخطر معكوس أيضاً: تجاهلها
+    كلياً يقتل فائدة البلاغ الأول في حادث حقيقي — 1.10 تحذير مرئي
+    بلا سلطة إغلاق.
+    """
+    if source == "probe":
+        return 1.10
+    if category == "road_closed":
+        return 3.0
+    if category in ("accident", "broken_down_vehicle"):
+        return 1.25
+    if category in ("road_works", "lane_closed"):
+        return 1.15
+    if category == "jam":
+        return 1.10
+    return 1.0
+
+
 def incident_penalty_for(segment_ids: list[int]) -> tuple[float, list[str]]:
     """عقوبة الأعطال على مسار.
 
@@ -783,7 +805,7 @@ def incident_penalty_for(segment_ids: list[int]) -> tuple[float, list[str]]:
         rows = s.execute(
             text(
                 """
-                SELECT segment_id, category_name, severity, magnitude, delay_s
+                SELECT segment_id, category_name, severity, magnitude, delay_s, source
                 FROM incidents
                 WHERE segment_id = ANY(:ids)
                   AND ts_utc > now() - interval '2 hours'
@@ -799,17 +821,18 @@ def incident_penalty_for(segment_ids: list[int]) -> tuple[float, list[str]]:
     warnings: list[str] = []
     for r in rows:
         cat = r["category_name"] or ""
-        if cat == "road_closed":
-            penalty *= 3.0
+        src = str(r["source"] or "")
+        # source_kind يُعاد كقيمة enum نصية عبر psycopg/SQLAlchemy
+        src = src.split(".")[-1] if src else ""
+        penalty *= _incident_factor(cat, src)
+        if src == "probe":
+            warnings.append(f"بلاغ مستخدم (غير متحقق) على المقطع {r['segment_id']}")
+        elif cat == "road_closed":
             warnings.append(f"طريق مغلق على المقطع {r['segment_id']}")
         elif cat in ("accident", "broken_down_vehicle"):
-            penalty *= 1.25
             warnings.append(f"حادث/عطل على المقطع {r['segment_id']}")
         elif cat in ("road_works", "lane_closed"):
-            penalty *= 1.15
             warnings.append(f"أشغال على المقطع {r['segment_id']}")
-        elif cat == "jam":
-            penalty *= 1.10
     return min(penalty, 3.0), warnings
 
 
@@ -1301,6 +1324,41 @@ def fetch_route_geometry(seg_ids: list[int]) -> list[list[float]]:
             by_id[int(r["seg_id"])] = coords
     lines = [by_id[i] for i in seg_ids if i in by_id]
     return _chain_geometry(lines)
+
+
+def fetch_segment_geometries(seg_ids: list[int]) -> dict[int, list[list[float]]]:
+    """هندسة كل مقطع على حدة — لتلوين المقاطع بسرعاتها على خريطتنا.
+
+    **لماذا منفصل عن `fetch_route_geometry`:** الخط المتصل يمسح حدود
+    المقاطع، والتلوين يحتاج كل مقطع بلونه. التلوين هنا من بياناتنا
+    حصراً (سرعة SegmentEstimate) — لا إشارة غوغل تُلتقط على شبكتنا
+    في أي طبقة. الفشل في المستدعي يعيد {} والرسم يبقى خطياً.
+    """
+    if not seg_ids:
+        return {}
+    with session_scope() as s:
+        rows = s.execute(
+            text(
+                """
+                SELECT seg_id,
+                       ST_AsGeoJSON(
+                         ST_SimplifyPreserveTopology(geom, :tol)
+                       ) AS gj
+                FROM segments
+                WHERE seg_id = ANY(:ids)
+                """
+            ),
+            {"ids": seg_ids, "tol": GEOMETRY_SIMPLIFY_DEG},
+        ).mappings().all()
+    out: dict[int, list[list[float]]] = {}
+    for r in rows:
+        try:
+            coords = json.loads(r["gj"]).get("coordinates") or []
+        except (TypeError, ValueError):
+            continue
+        if coords:
+            out[int(r["seg_id"])] = coords
+    return out
 
 
 def estimate_on_path(

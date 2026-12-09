@@ -172,3 +172,42 @@ def test_frontend_draws_our_map_from_geometry():
     # خريطتنا من إحداثياتنا — لا بلاطات خارجية ولا مكتبة خرائط طرف ثالث
     assert "leaflet" not in html.lower()
     assert "tile.openstreetmap" not in html.lower()
+
+
+def test_google_panel_status_order():
+    """الترتيب حماية: بلا طلب ← بلا موافقة ← مقفل ← جاهز."""
+    from zahma.api.app import _google_panel_status
+
+    assert _google_panel_status(False, False, False) == "not_wanted"
+    assert _google_panel_status(True, False, True) == "consent_required"
+    assert _google_panel_status(True, True, False) == "disabled"
+    assert _google_panel_status(True, True, True) == "ready"
+
+
+def test_user_report_penalty_capped():
+    """بلاغ واحد لا يغلق طريقاً: سقف probe عند 1.10 مهما كان النوع."""
+    from zahma.predict.engine import _incident_factor
+
+    assert _incident_factor("road_closed", "probe") == 1.10
+    assert _incident_factor("accident", "probe") == 1.10
+    # مصادر موثقة تحتفظ بسلمها الكامل
+    assert _incident_factor("road_closed", "tomtom_incidents") == 3.0
+    assert _incident_factor("accident", "tomtom_incidents") == 1.25
+
+
+def test_frontend_hybrid_panel_and_reports():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    # لوحة القرار وبوابة الموافقة الصريحة
+    assert 'id="panel-card"' in html
+    assert 'id="want-google"' in html
+    assert "/api/decision" in html
+    # نقر الخريطة للبلاغ — بلا تتبع مستمر
+    assert 'id="report-btn"' in html
+    assert "/api/report" in html
+    # تلوين مقاطعنا من سرعتنا — ومصدر غوغل لا يُرسم على الخريطة أبداً
+    assert "segment_geometries" in html
+    assert "google" not in html.split("drawRouteMap")[1].split("renderPanel")[0].lower(), (
+        "أثر لغوغل داخل رسم الخريطة — بيانات اللوحة لا تنتقل للخريطة"
+    )
+    # الأساسي مرة واحدة في اللوحة — نفس عيب «طريقان مختلفان» لا يعود
+    assert "allRoutes.find(r => r.is_primary)" in html
