@@ -39,6 +39,10 @@ on:
         description: "ممرات بديلة مقيسة: جنوبية عبر البليدة/بوفاريك + ساحلية عبر عين تقورايت/زرالدة (6 أزواج، 6 أيام، باتجاهين)"
         type: boolean
         default: false
+      metro_pairs:
+        description: "قياس داخل العاصمة نفسها: 6 أزواج متقاطعة بين مراكز العاصمة (غرب↔شرق، ساحل↔جنوب) باتجاهين"
+        type: boolean
+        default: false
 
 concurrency:
   group: collect-samples
@@ -47,7 +51,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
 
     services:
       postgres:
@@ -202,6 +206,66 @@ jobs:
 
       - name: Collect ALT corridors reverse (14-16 + 18-20)
         if: inputs.alt_corridors
+        run: |
+          python -m zahma.cli collect-real --pairs 6 --day 2026-12-14 --days 3 --reverse
+          python -m zahma.cli collect-real --pairs 6 --day 2026-12-18 --days 3 --reverse
+
+      # **قياس داخل العاصمة نفسها — نطاق المنتج الأساسي.**
+      # أزواج OD الافتراضية تكدّست على ممر العاصمة↔الغرب؛ داخل
+      # العاصمة (Rocades، RN11، الطرق الحضرية) لا ملفات إلا أصناف.
+      # ستة أزواج متقاطعة بين مراكز HUBS_CORE المعتمدة (إحداثياتها
+      # من الكود نفسه — لا أرقام مكتوبة هنا): غرب↔شرق عبر الجنوب
+      # والمركز، ساحل↔شرق، جنوب↔شمال. وزن 99 يضمن الانتقاء.
+      - name: Insert Algiers metro cross pairs
+        if: inputs.metro_pairs
+        run: |
+          python - <<'PY'
+          from sqlalchemy import text
+          from zahma.db import session_scope
+          from zahma.graph.corridors import HUBS_CORE
+
+          coords = {name: (lat, lon) for name, lat, lon, _w in HUBS_CORE}
+          WANTED = [
+              ("زرالدة", "حسين داي"),
+              ("عين البنيان", "باب الزوار"),
+              ("أولاد فايت", "براقي"),
+              ("وسط العاصمة - ساحة أودان", "الدار البيضاء"),
+              ("بئر توتة", "باب الوادي"),
+              ("بن عكنون", "الرويبة"),
+          ]
+          with session_scope() as s:
+              for fn, tn in WANTED:
+                  flat, flon = coords[fn]
+                  tlat, tlon = coords[tn]
+                  exists = s.execute(text("""
+                      SELECT 1 FROM od_pairs
+                      WHERE ST_X(from_pt)=:flon AND ST_Y(from_pt)=:flat
+                        AND ST_X(to_pt)=:tlon AND ST_Y(to_pt)=:tlat LIMIT 1
+                  """), {"flon": flon, "flat": flat, "tlon": tlon, "tlat": tlat}).scalar()
+                  if exists:
+                      print("exists:", fn, "->", tn)
+                      continue
+                  s.execute(text("""
+                      INSERT INTO od_pairs
+                        (pair_id, from_name, from_pt, to_name, to_pt, crow_km, weight, active)
+                      SELECT COALESCE(MAX(pair_id),0)+1, :fn,
+                             ST_SetSRID(ST_MakePoint(:flon,:flat),4326), :tn,
+                             ST_SetSRID(ST_MakePoint(:tlon,:tlat),4326),
+                             ST_Distance(ST_SetSRID(ST_MakePoint(:flon,:flat),4326)::geography,
+                                         ST_SetSRID(ST_MakePoint(:tlon,:tlat),4326)::geography)/1000.0,
+                             99, true FROM od_pairs
+                  """), {"fn": fn, "tn": tn, "flon": flon, "flat": flat, "tlon": tlon, "tlat": tlat})
+                  print("inserted:", fn, "->", tn)
+          PY
+
+      - name: Collect METRO pairs forward (14-16 + 18-20)
+        if: inputs.metro_pairs
+        run: |
+          python -m zahma.cli collect-real --pairs 6 --day 2026-12-14 --days 3
+          python -m zahma.cli collect-real --pairs 6 --day 2026-12-18 --days 3
+
+      - name: Collect METRO pairs reverse (14-16 + 18-20)
+        if: inputs.metro_pairs
         run: |
           python -m zahma.cli collect-real --pairs 6 --day 2026-12-14 --days 3 --reverse
           python -m zahma.cli collect-real --pairs 6 --day 2026-12-18 --days 3 --reverse
