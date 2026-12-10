@@ -518,7 +518,7 @@
       const kx = Math.cos(lat0 * Math.PI / 180);
       const sx = Math.max(maxLon - minLon, 1e-6) * kx;
       const sy = Math.max(maxLat - minLat, 1e-6);
-      const pad = 14;
+      const pad = 24;
       const scale = Math.min((W - 2 * pad) / sx, (H - 2 * pad) / sy);
       const ox = pad + ((W - 2 * pad) - sx * scale) / 2;
       const oy = pad + ((H - 2 * pad) - sy * scale) / 2;
