@@ -480,12 +480,24 @@
     // `geometry` القادمة من الخادم: الأساسي أزرق صلب، البدائل أخضر
     // متقطع. لا ألوان ازدحام هنا — ما عندنا اليوم نمط، والنمط لا
     // يُرسم حياً (الصدق أولاً). إن غابت الهندسة نقول ذلك صراحةً.
-    function drawRouteMap(est) {
+    function drawRouteMap(est, chosenRoute) {
       const card = $('map-card');
       const canvas = $('route-map');
       const note = $('map-note');
-      const all = [est.geometry || []];
-      (est.alternatives || []).forEach(x => { if (x.geometry) all.push(x.geometry); });
+      // كل الطرق القابلة للاختيار من اللوحة: الأساسي + البدائل الفعلية.
+      // الاختيار من زر اللوحة يمرّر كائن الطريق نفسه فيُرسَّم صلباً،
+      // والباقي متقطعاً تحته — زر بلا أثر على الخريطة وعدٌ كاذب.
+      const allRoutes = [
+        { geometry: est.geometry || [], segment_geometries: est.segment_geometries || [], is_primary: true },
+        ...(est.alternatives || []).filter(x => !x.is_primary && x.geometry),
+      ];
+      const chosen = chosenRoute && chosenRoute.geometry
+        ? chosenRoute
+        : allRoutes[0];
+      window.__zahmaChosen = chosen;
+      window.__zahmaEst = est;
+      window.__zahmaSegs = chosen.segment_geometries || est.segment_geometries || [];
+      const all = allRoutes.map(r => r.geometry || []);
       const pts = all.flat().filter(p => p && p.length >= 2);
       if (!pts.length) {
         card.classList.remove('hidden');
@@ -530,16 +542,38 @@
       // تلوين مقاطعنا بسرعتها المتوقعة عندنا (نمط/قياس ذاتي) — طبقة
       // عريضة تحت الخطوط. هذا لون بياناتنا نحن؛ لا إشارة غوغل تُقحم هنا.
       const segColor = (v) => v < 20 ? '#c0392b' : v < 40 ? '#e67e22' : v < 60 ? '#b7950b' : '#1a9e54';
-      (est.segment_geometries || []).forEach(sg => {
+      (chosen.segment_geometries || est.segment_geometries || []).forEach(sg => {
         if (sg.coords && sg.coords.length > 1) drawLine(sg.coords, segColor(sg.speed_kmh), 9, null);
       });
-      // البدائل أولاً (تحتها) ثم الأساسي فوقها
-      (est.alternatives || []).forEach(x => {
-        if (!x.is_primary && x.geometry) drawLine(x.geometry, '#1a9e54', 3, [7, 5]);
+      // البقية متقطعة تحت المختار، والمختار صلباً فوقها
+      allRoutes.forEach(r => {
+        if (r !== chosen && r.geometry) drawLine(r.geometry, '#1a9e54', 3, [7, 5]);
       });
-      drawLine(est.geometry, '#2456d6', 3, null);
-      // نقطتا البداية والنهاية
-      const ends = [est.geometry[0], est.geometry[est.geometry.length - 1]];
+      drawLine(chosen.geometry, '#2456d6', 3, null);
+      // علامة نقطة البلاغ المنقورة — بلا علامة لا يعرف أين نقر
+      if (window.__zahmaPickedPx) {
+        const mp = window.__zahmaPickedPx;
+        ctx.beginPath();
+        ctx.arc(mp.x, mp.y, 8, 0, Math.PI * 2);
+        ctx.strokeStyle = '#e67e22'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(mp.x, mp.y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#e67e22'; ctx.fill();
+      }
+      // شريط مقياس تقريبي — خريطة بلا مقياس تُقرأ كرسم لا كمسافة
+      const spanKmX = sx * 111.32;
+      const pxPerKm = spanKmX > 0 ? (sx * scale) / spanKmX : 0;
+      const niceKm = [20, 10, 5, 2, 1].find(k => pxPerKm * k >= 40) || 1;
+      if (pxPerKm > 0) {
+        const bw = pxPerKm * niceKm;
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(12, H - 14); ctx.lineTo(12 + bw, H - 14); ctx.stroke();
+        ctx.fillStyle = '#111'; ctx.font = '11px sans-serif';
+        ctx.fillText(niceKm + ' كم', 12, H - 20);
+      }
+      // نقطتا البداية والنهاية للطريق المختار
+      const chosenGeom = (chosen.geometry && chosen.geometry.length) ? chosen.geometry : (est.geometry || []);
+      const ends = [chosenGeom[0], chosenGeom[chosenGeom.length - 1]];
       ends.forEach((p, i) => {
         const [x, y] = proj(p[0], p[1]);
         ctx.beginPath();
@@ -605,13 +639,18 @@
           ? r.waypoints.join(' ← ')
           : 'ممر بلا اسم معروف';
         const tag = r.is_primary ? ' (طريقك الحالي)' : '';
-        return '<button class="ghost panel-route" style="display:block; width:100%; text-align:right; margin-bottom:6px;">' +
+        return '<button class="ghost panel-route" data-route-i="' + i + '" style="display:block; width:100%; text-align:right; margin-bottom:6px;">' +
           money(r.duration_min) + ' دقيقة — ' + via + tag + '</button>';
       }).join('');
       $('panel-routes').innerHTML = routeBtns;
       document.querySelectorAll('.panel-route').forEach(btn => {
         btn.addEventListener('click', () => {
-          $('alts-card').scrollIntoView({ behavior: 'smooth' });
+          // اختيار الطريق يُظهره على الخريطة صلباً — لا تمريراً فقط.
+          const route = orderedRoutes[Number(btn.dataset.routeI)];
+          if (route && window.__zahmaEst) {
+            drawRouteMap(window.__zahmaEst, route);
+          }
+          $('map-card').scrollIntoView({ behavior: 'smooth' });
         });
       });
     }
@@ -630,8 +669,26 @@
         const lon = proj.minLon + (x - proj.ox) / (proj.kx * proj.scale);
         const lat = proj.maxLat - (y - proj.oy) / proj.scale;
         pickedPoint = { lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5 };
+        window.__zahmaPickedPx = { x, y };
+        // أقرب مقطع مرسوم: سرعته عندنا وحالته — المعلومة قبل البلاغ
+        let segText = '';
+        const segs = window.__zahmaSegs || [];
+        let best = null;
+        segs.forEach(sg => {
+          (sg.coords || []).forEach(p => {
+            const px2 = proj.ox + (p[0] - proj.minLon) * proj.kx * proj.scale;
+            const py2 = proj.oy + (proj.maxLat - p[1]) * proj.scale;
+            const d = (px2 - x) * (px2 - x) + (py2 - y) * (py2 - y);
+            if (!best || d < best.d) best = { d, sg };
+          });
+        });
+        if (best) {
+          segText = ' · أقرب مقطع: ' + best.sg.speed_kmh + ' كم/س متوقعة (' +
+            (best.sg.data_state || '') + '/' + (best.sg.basis || '') + ')';
+        }
+        if (window.__zahmaEst) drawRouteMap(window.__zahmaEst, window.__zahmaChosen);
         $('report-btn').disabled = false;
-        $('report-note').textContent = 'نقطة البلاغ: ' + pickedPoint.lat.toFixed(4) + ', ' + pickedPoint.lon.toFixed(4);
+        $('report-note').textContent = 'نقطة البلاغ: ' + pickedPoint.lat.toFixed(4) + ', ' + pickedPoint.lon.toFixed(4) + segText;
       });
       $('report-btn').addEventListener('click', async () => {
         if (!pickedPoint) return;
@@ -795,6 +852,8 @@
       if (!a || !b) { setStatus('error', 'اختر نقطة انطلاق ووجهة.'); return; }
       if (a.label === b.label) { setStatus('error', 'الانطلاق والوجهة متطابقان.'); return; }
 
+      window.__zahmaPickedPx = null;
+      pickedPoint = null;
       $('go').disabled = true;
       $('go').textContent = '...جارٍ الحساب';
       setStatus(null);
@@ -931,7 +990,11 @@
               google: null,
             }));
           const localRoutes = [
-            { duration_min: est.duration_min, waypoints: est.waypoints || [], is_primary: true },
+            {
+              duration_min: est.duration_min, waypoints: est.waypoints || [],
+              is_primary: true, geometry: est.geometry || [],
+              segment_geometries: est.segment_geometries || [],
+            },
             ...(est.alternatives || []),
           ];
           if ($('want-google').checked) {

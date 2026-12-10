@@ -211,3 +211,7 @@ def test_frontend_hybrid_panel_and_reports():
     )
     # الأساسي مرة واحدة في اللوحة — نفس عيب «طريقان مختلفان» لا يعود
     assert "allRoutes.find(r => r.is_primary)" in html
+    # اختيار الطريق من اللوحة يرسمه، ونقر الخريطة يعلّم النقطة والمقطع
+    assert "data-route-i" in html
+    assert "__zahmaPickedPx" in html
+    assert "أقرب مقطع" in html
