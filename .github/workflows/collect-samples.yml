@@ -27,6 +27,10 @@ on:
         description: "جمع الجمعة 2026-12-18 والسبت 2026-12-19 كاملين"
         type: boolean
         default: true
+      sunday:
+        description: "جمع الأحد 2026-12-20 — يبني ملفات FRIDAY (خريطة سلوكية: أحد المزود ≈ جمعة عندنا)"
+        type: boolean
+        default: false
 
 concurrency:
   group: collect-samples
@@ -111,6 +115,11 @@ jobs:
         if: inputs.weekend
         run: |
           python -m zahma.cli collect-real --pairs 20 --day 2026-12-18 --days 2
+
+      - name: Collect Sunday (2026-12-20) — FRIDAY profiles source
+        if: inputs.sunday
+        run: |
+          python -m zahma.cli collect-real --pairs 20 --day 2026-12-20 --days 1
 
       - name: Export samples with segment centroids
         run: |
