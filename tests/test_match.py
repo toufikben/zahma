@@ -123,3 +123,22 @@ class TestSpeedSanityFilter:
         s = self._accept(1000.0, 30.0)
         assert s is not None
         assert 119.0 < s < 121.0
+
+
+def test_swap_pair_reverses_direction():
+    """العكس يبدّل الطرفين والأسماء ويحفظ المسافة والوزن — الاتجاه الآخر مقاطع أخرى."""
+    from zahma.collect.match import _swap_pair
+
+    sw = _swap_pair({
+        "from_name": "العاصمة", "to_name": "خميس مليانة",
+        "from_lat": 36.77, "from_lon": 3.05,
+        "to_lat": 36.256, "to_lon": 2.2206,
+        "crow_km": 95.0, "weight": 10.0,
+    })
+    assert sw["from_name"] == "خميس مليانة"
+    assert sw["from_lat"] == 36.256 and sw["from_lon"] == 2.2206
+    assert sw["to_lat"] == 36.77 and sw["to_lon"] == 3.05
+    assert sw["crow_km"] == 95.0 and sw["weight"] == 10.0
+    # العكس مرتين يعيد الأصل
+    back = _swap_pair({**sw, "from_name": sw["from_name"], "to_name": sw["to_name"]})
+    assert back["from_lat"] == 36.77

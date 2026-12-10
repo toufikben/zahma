@@ -209,6 +209,10 @@ def collect_real(
     ),
     days: int = typer.Option(1, help="عدد الأيام ابتداءً من --day"),
     dry_run: bool = typer.Option(False, help="لا تكتب في القاعدة"),
+    reverse: bool = typer.Option(
+        False,
+        help="الاتجاه المعاكس: أزواج معكوسة فعلية في الجدول (مقاطع الاتجاه الآخر)",
+    ),
 ) -> None:
     """جمع قياسات حقيقية من Mapbox وإسقاطها على شبكتنا.
 
@@ -235,6 +239,7 @@ def collect_real(
                 limit_pairs=pairs,
                 depart_at=f"{cur}T{hh}",
                 dry_run=dry_run,
+                reverse_pairs=reverse,
             )
             total_segs += r.get("segments", 0)
             total_routes += r.get("routes", 0)

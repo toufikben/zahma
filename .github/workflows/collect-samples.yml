@@ -31,6 +31,10 @@ on:
         description: "جمع الأحد 2026-12-20 — يبني ملفات FRIDAY (خريطة سلوكية: أحد المزود ≈ جمعة عندنا)"
         type: boolean
         default: false
+      reverse_all:
+        description: "الاتجاه المعاكس لكل الأيام (أزواج معكوسة فعلية) — مقاطع العودة على الطريق السيار"
+        type: boolean
+        default: false
 
 concurrency:
   group: collect-samples
@@ -120,6 +124,25 @@ jobs:
         if: inputs.sunday
         run: |
           python -m zahma.cli collect-real --pairs 20 --day 2026-12-20 --days 1
+
+      # **الاتجاه العكسي — مقاس لا مفترض:** أزواجنا العشرون الأولى كلها
+      # من العاصمة غرباً، فمقاطع العودة (مسار خميس مليانة ← العاصمة)
+      # بلا أي ملف: التقاطع المقاس 29 من 1,830 مقطعاً. الزحمة اتجاهية
+      # في الذروة، فلا مرآة — جمع فعلي بالاتجاه الآخر.
+      - name: Collect REVERSE workdays (2026-12-14..16)
+        if: inputs.reverse_all
+        run: |
+          python -m zahma.cli collect-real --pairs 20 --day 2026-12-14 --days 3 --reverse
+
+      - name: Collect REVERSE weekend (2026-12-18/19)
+        if: inputs.reverse_all
+        run: |
+          python -m zahma.cli collect-real --pairs 20 --day 2026-12-18 --days 2 --reverse
+
+      - name: Collect REVERSE Sunday (2026-12-20)
+        if: inputs.reverse_all
+        run: |
+          python -m zahma.cli collect-real --pairs 20 --day 2026-12-20 --days 1 --reverse
 
       - name: Export samples with segment centroids
         run: |

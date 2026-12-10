@@ -460,11 +460,33 @@ def store(
     }
 
 
+def _swap_pair(row: dict) -> dict:
+    """يعكس زوجاً (من↔إلى) — نقيّ ليُختبر بلا قاعدة.
+
+    الطريق السيار المزدوج مقطعان متوازيان باتجاهين؛ أزواجنا العشرون
+    الأولى كلها من العاصمة غرباً، فقياساتها تقع على مقاطع الاتجاه
+    الخارج فقط، ورحلة العودة لا تجد لها ملفاً واحداً (مقاس: 29 من
+    1,830). العكس الحقيقي يجمع الاتجاه الآخر على مقاطعه، لا مرآة
+    لأرقام الخارج — الزحمة اتجاهية بطبيعتها في الذروة.
+    """
+    return {
+        "from_name": row["to_name"],
+        "from_lat": row["to_lat"],
+        "from_lon": row["to_lon"],
+        "to_name": row["from_name"],
+        "to_lat": row["from_lat"],
+        "to_lon": row["from_lon"],
+        "crow_km": row["crow_km"],
+        "weight": row["weight"],
+    }
+
+
 def collect(
     limit_pairs: int = 20,
     depart_at: str | None = None,
     dry_run: bool = False,
     workers: int = 4,
+    reverse_pairs: bool = False,
 ) -> dict:
     """يجمع قياسات حقيقية من Mapbox ويسقطها على الشبكة.
 
@@ -484,7 +506,7 @@ def collect(
         rows = sess.execute(
             text(
                 """
-                SELECT pair_id,
+                SELECT pair_id, from_name, to_name, crow_km, weight,
                        ST_Y(ST_StartPoint(from_pt::geometry)) AS from_lat,
                        ST_X(ST_StartPoint(from_pt::geometry)) AS from_lon,
                        ST_Y(ST_StartPoint(to_pt::geometry)) AS to_lat,
@@ -506,6 +528,71 @@ def collect(
         }
         for r in rows
     ]
+
+    if reverse_pairs:
+        # **أزواج معكوسة فعلية في الجدول** — لا قلب إحداثيات في الذاكرة
+        # بمعرّف الزوج الأصلي: صفوف route_samples كانت ستتصادم على
+        # UNIQUE(pair_id, source, ts_bucket) وتكتب فوق قياس الخارج.
+        # ننشئ (مرة واحدة) صف الزوج المعكوس ونقيس به كزوج قائم.
+        reversed_pairs = []
+        with session_scope() as sess:
+            for r in rows:
+                sw = _swap_pair(dict(r))
+                pid = sess.execute(
+                    text(
+                        """
+                        INSERT INTO od_pairs
+                          (pair_id, from_name, from_pt, to_name, to_pt,
+                           crow_km, weight, active)
+                        SELECT COALESCE(MAX(pair_id), 0) + 1,
+                               :fn, ST_SetSRID(ST_MakePoint(:flon, :flat), 4326),
+                               :tn, ST_SetSRID(ST_MakePoint(:tlon, :tlat), 4326),
+                               :crow, :w, true
+                        FROM od_pairs
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM od_pairs
+                            WHERE ST_X(from_pt) = :flon AND ST_Y(from_pt) = :flat
+                              AND ST_X(to_pt) = :tlon AND ST_Y(to_pt) = :tlat
+                        )
+                        RETURNING pair_id
+                        """
+                    ),
+                    {
+                        "fn": sw["from_name"],
+                        "tn": sw["to_name"],
+                        "flon": sw["from_lon"],
+                        "flat": sw["from_lat"],
+                        "tlon": sw["to_lon"],
+                        "tlat": sw["to_lat"],
+                        "crow": sw["crow_km"],
+                        "w": sw["weight"],
+                    },
+                ).scalar()
+                if pid is None:
+                    pid = sess.execute(
+                        text(
+                            """
+                            SELECT pair_id FROM od_pairs
+                            WHERE ST_X(from_pt) = :flon AND ST_Y(from_pt) = :flat
+                              AND ST_X(to_pt) = :tlon AND ST_Y(to_pt) = :tlat
+                            LIMIT 1
+                            """
+                        ),
+                        {
+                            "flon": sw["from_lon"],
+                            "flat": sw["from_lat"],
+                            "tlon": sw["to_lon"],
+                            "tlat": sw["to_lat"],
+                        },
+                    ).scalar_one()
+                reversed_pairs.append(
+                    {
+                        "pair_id": int(pid),
+                        "from": (sw["from_lat"], sw["from_lon"]),
+                        "to": (sw["to_lat"], sw["to_lon"]),
+                    }
+                )
+        pairs = reversed_pairs
 
     ts = _parse_depart(depart_at) or datetime.now(UTC)
     measurements: list[RouteMeasurement] = []
