@@ -35,6 +35,10 @@ on:
         description: "الاتجاه المعاكس لكل الأيام (أزواج معكوسة فعلية) — مقاطع العودة على الطريق السيار"
         type: boolean
         default: false
+      alt_corridors:
+        description: "ممرات بديلة مقيسة: جنوبية عبر البليدة/بوفاريك + ساحلية عبر عين تقورايت/زرالدة (6 أزواج، 6 أيام، باتجاهين)"
+        type: boolean
+        default: false
 
 concurrency:
   group: collect-samples
@@ -143,6 +147,64 @@ jobs:
         if: inputs.reverse_all
         run: |
           python -m zahma.cli collect-real --pairs 20 --day 2026-12-20 --days 1 --reverse
+
+      # **ممرات بديلة مقيسة — إصلاح انحياز التغطية:** بدائل خميس مليانة
+      # تُقدَّر اليوم بأولويات أصناف لأن قياساتنا كلها على الطريق السيار،
+      # فتبدو أبطأ بضعفين ظلماً. هذه الأزواج (وزن 99) تجبر القياس على
+      # الممر الجنوبي (البليدة ← بوفاريك ← العاصمة) والساحلي (عين
+      # تقورايت ← زرالدة ← العاصمة). إحداثيات Nominatim 2026-12-10،
+      # التقاط <0.05 كم. تُدرج بلا تكرار (فحص إحداثيات) ثم تُجمع
+      # باتجاهيها لستة أيام = 2,016 طلباً.
+      - name: Insert alternative-corridor pairs
+        if: inputs.alt_corridors
+        run: |
+          python - <<'PY'
+          from sqlalchemy import text
+          from zahma.db import session_scope
+
+          # (from_name, from_lat, from_lon, to_name, to_lat, to_lon)
+          PAIRS = [
+              ("خميس مليانة", 36.2560, 2.2206, "البليدة", 36.4706, 2.8275),
+              ("البليدة", 36.4706, 2.8275, "بوفاريك", 36.5755523, 2.9128963),
+              ("بوفاريك", 36.5755523, 2.9128963, "الجزائر العاصمة", 36.7763, 3.0582),
+              ("خميس مليانة", 36.2560, 2.2206, "عين تقورايت", 36.6027844, 2.6090961),
+              ("عين تقورايت", 36.6027844, 2.6090961, "زرالدة", 36.7120392, 2.8407894),
+              ("زرالدة", 36.7120392, 2.8407894, "الجزائر العاصمة", 36.7763, 3.0582),
+          ]
+          with session_scope() as s:
+              for fn, flat, flon, tn, tlat, tlon in PAIRS:
+                  exists = s.execute(text("""
+                      SELECT 1 FROM od_pairs
+                      WHERE ST_X(from_pt)=:flon AND ST_Y(from_pt)=:flat
+                        AND ST_X(to_pt)=:tlon AND ST_Y(to_pt)=:tlat LIMIT 1
+                  """), {"flon": flon, "flat": flat, "tlon": tlon, "tlat": tlat}).scalar()
+                  if exists:
+                      print("exists:", fn, "->", tn)
+                      continue
+                  s.execute(text("""
+                      INSERT INTO od_pairs
+                        (pair_id, from_name, from_pt, to_name, to_pt, crow_km, weight, active)
+                      SELECT COALESCE(MAX(pair_id),0)+1, :fn,
+                             ST_SetSRID(ST_MakePoint(:flon,:flat),4326), :tn,
+                             ST_SetSRID(ST_MakePoint(:tlon,:tlat),4326),
+                             ST_Distance(ST_SetSRID(ST_MakePoint(:flon,:flat),4326)::geography,
+                                         ST_SetSRID(ST_MakePoint(:tlon,:tlat),4326)::geography)/1000.0,
+                             99, true FROM od_pairs
+                  """), {"fn": fn, "tn": tn, "flon": flon, "flat": flat, "tlon": tlon, "tlat": tlat})
+                  print("inserted:", fn, "->", tn)
+          PY
+
+      - name: Collect ALT corridors forward (14-16 + 18-20)
+        if: inputs.alt_corridors
+        run: |
+          python -m zahma.cli collect-real --pairs 6 --day 2026-12-14 --days 3
+          python -m zahma.cli collect-real --pairs 6 --day 2026-12-18 --days 3
+
+      - name: Collect ALT corridors reverse (14-16 + 18-20)
+        if: inputs.alt_corridors
+        run: |
+          python -m zahma.cli collect-real --pairs 6 --day 2026-12-14 --days 3 --reverse
+          python -m zahma.cli collect-real --pairs 6 --day 2026-12-18 --days 3 --reverse
 
       - name: Export samples with segment centroids
         run: |

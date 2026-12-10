@@ -513,7 +513,7 @@ def collect(
                        ST_X(ST_StartPoint(to_pt::geometry)) AS to_lon
                 FROM od_pairs
                 WHERE active
-                ORDER BY weight DESC
+                ORDER BY weight DESC, pair_id ASC
                 LIMIT :n
                 """
             ),
