@@ -544,11 +544,10 @@ def collect(
                         INSERT INTO od_pairs
                           (pair_id, from_name, from_pt, to_name, to_pt,
                            crow_km, weight, active)
-                        SELECT COALESCE(MAX(pair_id), 0) + 1,
+                        SELECT (SELECT COALESCE(MAX(pair_id), 0) + 1 FROM od_pairs),
                                :fn, ST_SetSRID(ST_MakePoint(:flon, :flat), 4326),
                                :tn, ST_SetSRID(ST_MakePoint(:tlon, :tlat), 4326),
                                :crow, :w, true
-                        FROM od_pairs
                         WHERE NOT EXISTS (
                             SELECT 1 FROM od_pairs
                             WHERE ST_X(from_pt) = :flon AND ST_Y(from_pt) = :flat
